@@ -92,3 +92,4 @@ Restent : B8 (Cortex > 260 éléments), B9 (écran étroit, conçu ainsi), B10 (
 | 2026-11-28 | `1795891019-7367` | Programmes détaillés : choix du sport (course, natation, vélo, marche, cardio) avec blocs adaptés, durée et distance estimées. |
 | 2026-11-28 | `1795891698-f24c` | Cortex : branches compactes qui grandissent avec leur contenu, vue d'ensemble complète sans zoomer. |
 - 2026-11-29 : synchronisation Supabase ; export/import JSON ; option « Afficher le mot de passe » ; correction de B1 à B7 (voir §6).
+- 2026-11-29 : administrateur = uniquement le compte `ADMIN_EMAIL` (julien.cln.2006@gmail.com) connecté via la synchronisation, ou propriétaire de l'artefact Claude ; avant, `detectAdmin` mettait `a=true` par défaut, donc tout visiteur du site était administrateur. Contrôle côté application seulement (n'est pas une sécurité serveur).

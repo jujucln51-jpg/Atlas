@@ -834,7 +834,7 @@ async function sbToken(){
   if(!SB.sess)return null;
   if(SB.sess.exp-60>Date.now()/1000)return SB.sess.at;
   try{const j=await sbAuth('token?grant_type=refresh_token',{refresh_token:SB.sess.rt});sbSession(j);return SB.sess.at}
-  catch(e){if(/invalid|expired|not found|used/i.test(e.message)){SB.sess=null;sbStore();sbInfo('Session expirée : reconnecte-toi.')}return null}}
+  catch(e){if(/invalid|expired|not found|used/i.test(e.message)){SB.sess=null;sbStore();sbInfo('Session expirée : reconnecte-toi.');detectAdmin('quiet')}return null}}
 async function sbRest(path,opt){
   const tk=await sbToken();if(!tk)throw new Error('non connecté');
   opt=opt||{};opt.headers=Object.assign({apikey:SB_KEY,Authorization:'Bearer '+tk,'Content-Type':'application/json'},opt.headers||{});
@@ -884,7 +884,7 @@ function sbChoose(row){
 async function sbLogin(email,pw,create){
   const j=create?await sbAuth('signup',{email,password:pw}):await sbAuth('token?grant_type=password',{email,password:pw});
   if(!j.access_token)throw new Error('Confirmation e-mail requise : désactive « Confirm email » dans Supabase.');
-  sbSession(j);
+  sbSession(j);detectAdmin('quiet');
   const row=await sbPull();
   if(!row){SB.force=true;await sbPush()}else if(row.updated_at===S.updatedAt){sbBase(row.updated_at);sbInfo('Synchronisé : à jour.')}else sbChoose(row)}
 function syncPanel(){
@@ -898,7 +898,7 @@ function syncWire(el){
   if(f){const run=async create=>{const d=new FormData(f);sbInfo('Connexion…');try{await sbLogin(String(d.get('e')).trim(),String(d.get('p')),create);go('settings')}catch(e){sbInfo(e.message)}};
     f.onsubmit=e=>{e.preventDefault();run(false)};f.querySelector('[data-m=up]').onclick=()=>run(true)}
   const n=el.querySelector('#sbn');if(n)n.onclick=()=>sbSync(true);
-  const o=el.querySelector('#sbo');if(o)o.onclick=()=>{SB.sess=null;sbStore();SB.msg='';go('settings')}}
+  const o=el.querySelector('#sbo');if(o)o.onclick=()=>{SB.sess=null;sbStore();SB.msg='';go('settings');detectAdmin('quiet')}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sbSync()});
 window.addEventListener('online',()=>{if(SB.dirty)sbSchedule();else sbSync()});
 window.addEventListener('focus',()=>sbSync());
@@ -2173,10 +2173,15 @@ const VIEW_TIER={tasks:'free',habits:'free',dashboard:'free',notes:'free',goals:
 const WIDGET_TIER={notes:'free',projects:'plus',brain:'atlas',finance:'atlas',calendar:'free',goal:'free',goals:'free',note:'free',weather:'plus',tasks:'plus',habits:'free',habit:'free',sport:'plus'};
 const tierLabel=t=>t==='admin'?'administrateur':(PLANS[t]||{n:t}).n;
 function enforcePlan(){const t=curTheme();if(!canUse(t.tier||'free')){S.theme='noir';save();applyTheme()}}
+/* Administrateur : uniquement le compte ADMIN_EMAIL (connecté via la synchronisation), ou le propriétaire de l'artefact Claude.
+   Contrôle côté application : il masque les fonctions, il ne remplace pas une vraie sécurité serveur. */
+const ADMIN_EMAIL='julien.cln.2006@gmail.com';
+const adminByLogin=()=>!!(SB&&SB.sess&&String(SB.sess.email||'').trim().toLowerCase()===ADMIN_EMAIL);
 async function detectAdmin(){
-  let a=true;
-  try{const u=window.claude&&claude.use?await claude.use('user'):null;if(u&&u.isOwner)a=!!(await u.isOwner())}catch(e){}
-  isAdmin=a;enforcePlan();renderNav();renderTop();go(view)}
+  let a=adminByLogin();
+  if(!a){try{const u=window.claude&&claude.use?await claude.use('user'):null;if(u&&u.isOwner)a=!!(await u.isOwner())}catch(e){}}
+  if(a===isAdmin&&arguments[0]==='quiet')return;
+  isAdmin=a;if(!a&&S.preview){S.preview=null;save()}enforcePlan();renderNav();renderTop();go(view)}
 function setPreview(p){S.preview=p||null;save();enforcePlan();renderNav();renderTop();go(view)}
 const darkMQ=matchMedia('(prefers-color-scheme: dark)');
 const glassOn=()=>S.theme==='verre'||S.fx.glass===true;
