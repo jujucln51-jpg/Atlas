@@ -14,10 +14,12 @@
   - capacités déclarées : `db`, `user`
   - contrat : 0.2.99, icône « Chart »
 
-## 1 bis. Migration vers GitHub Pages + PWA (en cours)
-- Dossier du site : `/home/claude/atlas-site` (index.html = copie de l'app + balises PWA, `manifest.webmanifest`, `sw.js` (cache hors-ligne, `VERSION` à changer à chaque mise en ligne), `icons/`). Testé en local : service worker actif, manifeste valide, ouverture hors-ligne OK.
-- À faire : repo GitHub, connexion de GitHub à Claude, `add_repo` (accès push), activation de Pages, installation sur téléphone et Mac.
-- Décisions en attente : synchronisation entre appareils (aujourd'hui les données restent dans chaque navigateur hors artefact), qui est « administrateur » hors artefact (`isAdmin`), dépôt public (Pages gratuit) ou privé.
+## 1 bis. Hébergement GitHub Pages + PWA (en ligne)
+- Dépôt : https://github.com/jujucln51-jpg/Atlas (public, branche `main`), cloné dans `/home/claude/atlas-repo`. Site : https://jujucln51-jpg.github.io/Atlas/ (Pages activé à la main : Settings > Pages > Deploy from a branch > main > / root).
+- Fichiers : `index.html` (app + balises PWA), `manifest.webmanifest`, `sw.js` (cache hors-ligne, `VERSION` à changer à chaque mise en ligne), `icons/`, `.nojekyll`, `README.md`, `CONCEPTION.md`.
+- Installation : Mac faite (Safari > Fichier > Ajouter au Dock). Téléphone : à faire (Safari > Partager > Sur l'écran d'accueil).
+- Workflow : `git pull`, modifier `index.html`, incrémenter `VERSION` dans `sw.js`, commit (avec les lignes Co-Authored-By et Claude-Session), push sur `main`. Le site se met à jour en ~1 min.
+- Décisions en attente : synchronisation entre appareils (données dans le navigateur de chaque appareil), qui est « administrateur » hors artefact (`isAdmin`), quels bugs B1–B10 corriger.
 
 ## 2. Procédure de modification
 1. Modifier `/home/claude/atlas/index.html` (Edit, ou script Python pour les remplacements multiples).
