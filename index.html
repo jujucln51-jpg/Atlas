@@ -3841,7 +3841,7 @@ function viewSettings(el){
    +'<div class="seg"><button class="btn ghost" id="wx">Météo : position ou ville</button></div></div>'
    +'<div class="panel" style="display:flex;flex-direction:column;gap:16px"><div class="mh" style="margin:0"><b>Abonnement</b></div><p class="hint">Plan actuel : <b>'+esc(isAdmin&&!S.preview?'Administrateur':tierLabel(effPlan()))+'</b></p><div class="seg"><button class="btn" id="sb">Gérer mon abonnement</button></div></div>'
    +'<div class="panel" style="display:flex;flex-direction:column;gap:16px"><div class="mh" style="margin:0"><b>Données</b></div><p class="hint">Tout est enregistré sur cet appareil, et synchronisé avec ton compte lorsque la page est ouverte connectée.</p>'
-   +'<div class="seg"><button class="btn ghost" id="ex">Afficher mes données (JSON)</button><button class="btn danger" id="rs">Tout réinitialiser</button></div></div></div>';
+   +'<div class="seg"><button class="btn" id="exf">Exporter une sauvegarde</button><button class="btn" id="imf">Importer une sauvegarde</button><input type="file" id="imi" accept=".json,application/json" style="display:none"></div><div class="seg"><button class="btn ghost" id="ex">Afficher mes données (JSON)</button><button class="btn danger" id="rs">Tout réinitialiser</button></div></div></div>';
   wirePicker(el,()=>viewSettings(el));
   el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{S.fx.cursor=b.dataset.c;save();applyFx();viewSettings(el)});
   if($('#lg'))$('#lg').onclick=()=>{S.fx.glass=!S.fx.glass;save();applyTheme();viewSettings(el)};
@@ -3851,6 +3851,11 @@ function viewSettings(el){
   $('#pf').onsubmit=e=>{e.preventDefault();S.name=new FormData(e.target).get('n').trim();save();renderNav();viewSettings(el)};
   $('#wx').onclick=()=>weatherForm();$('#sb').onclick=()=>go('subs');
   $('#ex').onclick=()=>sheet('Mes données','<p class="hint">Copie ce contenu pour le sauvegarder.</p><textarea readonly style="width:100%;height:240px;border-radius:13px;background:var(--card);border:1px solid var(--line);color:var(--txt);padding:12px;font:12px monospace">'+esc(JSON.stringify(S,null,1))+'</textarea>');
+  $('#exf').onclick=()=>{const d=new Date(),n='atlas-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json';const b=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)};
+  $('#imf').onclick=()=>$('#imi').click();
+  $('#imi').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{let o=null;try{o=JSON.parse(r.result)}catch(x){}
+    if(!o||typeof o!=='object'||!Array.isArray(o.events)||!Array.isArray(o.layout)){modal('Fichier non valide',[],()=>{},{ok:'Fermer',intro:'Ce fichier n’est pas une sauvegarde ATLAS.'});return}
+    modal('Importer cette sauvegarde',[],()=>{S=o;migrate();S.updatedAt=Date.now();save();applyTheme();renderNav();go('settings')},{ok:'Importer',intro:'Remplace toutes les données de cet appareil par celles du fichier. Action irréversible : exporte d’abord ta sauvegarde actuelle si besoin.'})};r.readAsText(f);e.target.value=''};
   $('#rs').onclick=()=>modal('Tout réinitialiser',[],()=>{S=seed();save();applyTheme();go('settings')},{ok:'Réinitialiser',intro:'Supprime tes événements, objectifs, séances, thème et la disposition du Dashboard. Action irréversible.'});
 }
 function viewSubs(el){
