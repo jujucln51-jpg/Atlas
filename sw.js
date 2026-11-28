@@ -1,6 +1,6 @@
 /* ATLAS — service worker : l'app s'ouvre même sans réseau.
    Change VERSION à chaque mise en ligne pour forcer la mise à jour du cache. */
-const VERSION='atlas-v5';
+const VERSION='atlas-v6';
 const SHELL=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==VERSION).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
