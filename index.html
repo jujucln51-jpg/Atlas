@@ -812,7 +812,7 @@ function save(){
 })();
 
 /* ---------- synchronisation entre appareils (Supabase) ---------- */
-var SB_URL='',SB_KEY='';
+var SB_URL='https://apdcwunulakkylcyspgm.supabase.co',SB_KEY='sb_publishable_qvvUg7jSJ2EVGkSRUvWMHQ_l3AbWPjF';
 var SB={force:false,sess:null,t:null,busy:false,last:0,msg:'',dirty:false,pulled:0};
 try{SB.sess=JSON.parse(localStorage.getItem('atlas.sb'))}catch(e){}
 const sbOn=()=>!!(SB_URL&&SB_KEY);
