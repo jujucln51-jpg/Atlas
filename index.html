@@ -932,18 +932,26 @@ const fmtPace=m=>{const t=Math.round(m*60);return Math.floor(t/60)+':'+String(t%
 const fmtNum=n=>String(+n||0).replace('.',',');
 const fmtKm=k=>(k>=10?Math.round(k*10)/10:Math.round(k*100)/100).toLocaleString('fr-FR')+' km';
 const fmtSec=t=>t>=60&&t%60===0?(t/60)+' min':t>=60?Math.floor(t/60)+' min '+(t%60)+' s':t+' s';
+const PACE_RG={run:[2,20],walk:[5,40],swim:[0.8,6],cardio:[2,30]};
+function paceErr(sp,v){
+  v=String(v==null?'':v).trim();if(!v)return '';
+  if(sp==='bike'){const m=v.replace(',','.').match(/^(\d+(?:\.\d+)?)\s*(?:km\/?h)?$/i);const n=m?+m[1]:0;return n>=5&&n<=80?'':'vitesse non reconnue : écris-la en km/h, par exemple 28'}
+  if(/km\/?h/i.test(v))return 'écris l’allure en minutes (par exemple 5:30), pas en km/h';
+  const ok=/^\d{1,2}(?:[:'’m]\d{1,2})?$|^\d{1,2}[.,]\d+$/.test(v);const n=ok?parsePace(v):0,r=PACE_RG[sp]||[1,30];
+  const u=sp==='swim'?'min/100 m':'min/km';
+  return n>=r[0]&&n<=r[1]?'':'allure non reconnue : écris-la en '+u+', par exemple '+(sp==='swim'?'2:00':'5:30')}
 function segCalc(s){
   const sp=s.sp||'run',reps=Math.max(1,Math.round(+s.reps||1));
-  const pace=sp==='bike'?(+String(s.pace||'').replace(',','.')||0):parsePace(s.pace);
+  const pace=sp==='bike'?(parseFloat(String(s.pace||'').replace(',','.'))||0):parsePace(s.pace);
   let p=pace,assumed=false;if(!p){p=sp==='swim'?(SW_P[s.stroke]||2.2):SPPACE[sp];assumed=true}
   let t=0,d=0;
   if(s.tg==='d'){d=(+s.dv||0)*(s.du==='km'?1:.001);t=sp==='bike'?d/p*60:sp==='swim'?d*10*p:d*p}
-  else{t=(+s.tv||0)*(TUN[s.tu]||1);d=t>0?(sp==='bike'?p*t/60:sp==='swim'?t/p/10:t/p):0}
+  else{t=(+s.tv||0)*(TUN[s.tu]||1);d=t>0&&!(sp==='cardio'&&assumed)?(sp==='bike'?p*t/60:sp==='swim'?t/p/10:t/p):0}
   let eff=t*reps,dist=d*reps,rec=0;
   if(reps>1){const rv=+s.rv||0;
     if(s.rt==='d'&&sp!=='swim'){const rk=rv/1000,rp=sp==='bike'?20:7.5;rec=(sp==='bike'?rk/rp*60:rk*rp)*(reps-1);dist+=rk*(reps-1)}
     else rec=rv/60*(reps-1)}
-  return{eff,rec,dist,assumed:assumed&&t>0,min:eff+rec}}
+  return{eff,rec,dist,assumed:assumed&&t>0&&!(sp==='cardio'&&s.tg==='t'),min:eff+rec}}
 function wkEst(w){
   if(wkSp(w)!=='gym'){let eff=0,rec=0,dist=0,assumed=false;const ex=w.exercises||[];
     ex.forEach(s=>{const c=segCalc({...s,sp:wkSp(w)});eff+=c.eff;rec+=c.rec;dist+=c.dist;if(c.assumed)assumed=true});
@@ -1026,8 +1034,9 @@ function sessionForm(s){
   const q=k=>ov.querySelector('[name='+k+']'),lab=q('wk').closest('label');lab.insertAdjacentHTML('afterend','<div class="wkprev" hidden></div>');const pv=ov.querySelector('.wkprev');
   const sync=chg=>{const w=wkFind(q('wk').value);if(!w){pv.hidden=true;return}const e=wkEst(w);
     if(chg){const t=q('title').value.trim();if(!t||t==='Entraînement'||S.workouts.some(x=>wkKey(x.name)===wkKey(t)))q('title').value=w.name}
-    q('end').value=addMin(q('start').value,Math.max(5,Math.round(e.min/5)*5));
-    pv.hidden=false;pv.innerHTML='<b>Durée estimée ≈ '+fmtDur(e.min)+'</b>'+w.exercises.map(x=>'<div>'+esc(wkLine(x))+'</div>').join('')};
+    const dm=Math.max(5,Math.round(e.min/5)*5),st=q('start').value.split(':').map(Number),over=(st[0]*60+st[1]||0)+dm>1439;
+    q('end').value=addMin(q('start').value,dm);
+    pv.hidden=false;pv.innerHTML='<b>Durée estimée ≈ '+fmtDur(e.min)+'</b>'+(over?'<div style="color:var(--warn,#e0a040)">La séance dépasse minuit : la fin est réglée à 23:59. Avance le début pour qu’elle tienne dans la journée.</div>':'')+w.exercises.map(x=>'<div>'+esc(wkLine(x))+'</div>').join('')};
   q('wk').addEventListener('input',()=>sync(1));q('start').addEventListener('input',()=>sync(0));if(cur)sync(0);
 }
 const PRS={
@@ -1124,7 +1133,9 @@ function workoutForm(w){
   fm.onsubmit=e=>{e.preventDefault();read();const err=$$('.wkerr'),name=W.name.trim();let ex;
     if(gym())ex=W.exercises.filter(x=>x.name.trim()).map(x=>({id:x.id,name:x.name.trim(),sets:Math.max(1,+x.sets||1),reps:Math.max(1,+x.reps||1),rest:x.rest===''?'':Math.max(0,+x.rest||0)}));
     else ex=W.exercises.filter(x=>x.tg==='d'?+x.dv>0:+x.tv>0).map(x=>{const o={id:x.id,sp:sp(),kind:x.kind,reps:Math.max(1,Math.round(+x.reps||1)),tg:x.tg,dv:+x.dv||0,du:x.du,tv:+x.tv||0,tu:x.tu,pace:x.pace,zone:x.zone,rt:x.rt,rv:+x.rv||0,rs:x.rs,stroke:x.stroke,equip:x.equip,dp:+x.dp||0,note:x.note};o.name=segTitle(o);return o});
-    const bad=!name?'Donne un nom au programme.':!ex.length?(gym()?'Ajoute au moins un exercice avec son nom.':'Ajoute au moins un bloc avec une distance ou une durée.'):S.workouts.some(o=>o.id!==W.id&&wkKey(o.name)===wkKey(name))?'Un programme porte déjà ce nom. Choisis-en un autre.':'';
+    let blk='';if(!gym()){W.exercises.forEach((x,i)=>{if(blk)return;const v=x.tg==='d'?+x.dv>0:+x.tv>0,pe=paceErr(sp(),x.pace);
+      if(!v)blk='Le bloc '+(i+1)+' n’a ni distance ni durée : renseigne-le ou supprime-le.';else if(pe)blk='Bloc '+(i+1)+' : '+pe+'.'})}
+    const bad=blk||!name?(blk||'Donne un nom au programme.'):!ex.length?(gym()?'Ajoute au moins un exercice avec son nom.':'Ajoute au moins un bloc avec une distance ou une durée.'):S.workouts.some(o=>o.id!==W.id&&wkKey(o.name)===wkKey(name))?'Un programme porte déjà ce nom. Choisis-en un autre.':'';
     if(bad){err.textContent=bad;err.hidden=false;return}
     const o={id:W.id,name,sport:W.sport,warm:Math.max(0,+W.warm||0),exercises:ex};const i=S.workouts.findIndex(x=>x.id===W.id);if(i<0)S.workouts.push(o);else S.workouts[i]=o;save();close();go(view)};
   document.body.appendChild(ov);$$('input[name=name]').focus();
@@ -3480,6 +3491,7 @@ function wireQuote(){
 
 function greeting(){const h=new Date().getHours();return(h>=18||h<4?'Bonsoir':'Bonjour')+(S.name?(', '+S.name.trim()):'')+'.'}
 /* ---------- blocs déplaçables des autres onglets (même principe que l’accueil) ---------- */
+const vkey=()=>view==='finance'?'finance:'+finTab:view;
 const BV=['notes','calendar','sport','goals','habits','projects','finance','settings'];
 const BWRAP=['cols','gg','hst','hbg','pgm'],BG=16,BRH=24;
 let bLast=0,bDirty=false,bGeo={cw:80},bCur=null;
@@ -3522,14 +3534,14 @@ function bInit(root){
     const w=clamp(Math.round((r.width+BG)/(cw+BG)),2,12-x);
     L[b.key]={x,y:Math.max(0,Math.round((r.top-rr.top-off)/(BRH+BG))),w,h:clamp(Math.ceil((r.height+BG)/(BRH+BG)),2,80)};
   });
-  S.vl[view]=L;
+  S.vl[vkey()]=L;
 }
 function bApply(){
   const root=$('#view');if(!root)return;
   if(!BV.includes(view)||innerWidth<=760||!S.vl){bClear(root);return}
-  let L=S.vl[view];
+  let L=S.vl[vkey()];
   if(!L&&!bedit){bClear(root);return}
-  if(!L){bInit(root);L=S.vl[view]}
+  if(!L){bInit(root);L=S.vl[vkey()]}
   const cw=bMeasureW(root),off=bOff(root),blocks=bBlocks(root);
   root.classList.add('bl');root.style.setProperty('--boff',off+'px');
   const items=[];
@@ -3542,6 +3554,9 @@ function bApply(){
     p.id=b.key;items.push(p)});
   resolve(items);
   blocks.forEach(b=>bPlace(b.el,L[b.key],off));
+  /* B1 : un bloc ne doit jamais être plus petit que son contenu */
+  let grew=false;blocks.forEach(b=>{const p=L[b.key],need=clamp(Math.ceil((b.el.scrollHeight+BG)/(BRH+BG)),2,80);if(need>p.h){p.h=need;grew=true}});
+  if(grew){resolve(items);blocks.forEach(b=>bPlace(b.el,L[b.key],off))}
   const mb=items.reduce((a,p)=>Math.max(a,p.y+p.h),0);
   root.style.height=(off+mb*(BRH+BG)+(bedit?60:20))+'px';
   root.querySelectorAll('.brz').forEach(e=>e.remove());
@@ -3552,9 +3567,9 @@ function bSetEdit(on){
   const root=$('#view');
   if(on){if(!BV.includes(view)||innerWidth<=760)return;
     bedit=true;bDirty=false;document.body.classList.add('bedit');
-    const had=!!S.vl[view];root.dataset.bnew=had?'':'1';bApply()}
+    const had=!!S.vl[vkey()];root.dataset.bnew=had?'':'1';bApply()}
   else{bedit=false;document.body.classList.remove('bedit');
-    if(root.dataset.bnew==='1'&&!bDirty&&S.vl)delete S.vl[view];
+    if(root.dataset.bnew==='1'&&!bDirty&&S.vl)delete S.vl[vkey()];
     root.dataset.bnew='';save();bApply()}
 }
 /* appui long sur un bloc pour passer en modification */
@@ -3569,13 +3584,13 @@ function bSetEdit(on){
   root.addEventListener('pointermove',e=>{if(t&&Math.hypot(e.clientX-x0,e.clientY-y0)>8){clearTimeout(t);t=null}});
   ['pointerup','pointercancel','pointerleave'].forEach(n=>root.addEventListener(n,()=>{clearTimeout(t);t=null}));
   /* en modification, le contenu des blocs ne répond plus aux clics */
-  ['click','submit','dblclick'].forEach(n=>root.addEventListener(n,e=>{if(bedit){e.preventDefault();e.stopPropagation()}},true));
+  ['click','submit','dblclick'].forEach(n=>root.addEventListener(n,e=>{if(bedit&&!e.target.closest('.vh')){e.preventDefault();e.stopPropagation()}},true));
   /* déplacer / redimensionner */
   root.addEventListener('pointerdown',e=>{
     if(!bedit||e.button>0)return;
     const el=e.target.closest('.bk');if(!el)return;
     const blocks=bBlocks(root),b=blocks.find(x=>x.el===el);if(!b)return;
-    const L=S.vl[view],r=el.getBoundingClientRect(),isRz=(e.clientX>r.right-36&&e.clientY>r.bottom-36);
+    const L=S.vl[vkey()],r=el.getBoundingClientRect(),isRz=(e.clientX>r.right-36&&e.clientY>r.bottom-36);
     const base=blocks.map(x=>({id:x.key,...L[x.key]})),o=base.find(x=>x.id===b.key),cell=bGeo.cw+BG,rowc=BRH+BG,sx=e.clientX,sy=e.clientY,off=bOff(root);
     el.classList.add(isRz?'rsz':'drag');bLast=performance.now();el.setPointerCapture(e.pointerId);e.preventDefault();
     let cur=null;
@@ -3596,8 +3611,8 @@ function bSetEdit(on){
   });
   bbar.addEventListener('click',e=>{const k=e.target.closest('[data-b]');if(!k)return;
     if(k.dataset.b==='done')bSetEdit(false);
-    else{delete S.vl[view];bDirty=false;$('#view').dataset.bnew='1';save();bApply()}});
-  document.addEventListener('click',e=>{if(bedit&&performance.now()-bLast>500&&!e.target.closest('.bk,#bbar,.ov,#nav,#top,#rad'))bSetEdit(false)});
+    else{delete S.vl[vkey()];bDirty=false;$('#view').dataset.bnew='1';save();bApply()}});
+  document.addEventListener('click',e=>{if(bedit&&performance.now()-bLast>500&&!e.target.closest('.bk,.vh,#bbar,.ov,#nav,#top,#rad'))bSetEdit(false)});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&bedit&&!document.querySelector('.ov'))bSetEdit(false)});
   new MutationObserver(()=>bApply()).observe(root,{childList:true});
   let rt=null;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(bApply,120)});

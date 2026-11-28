@@ -79,24 +79,9 @@
 - Vue Cortex plein écran : règle CSS d'origine cassée (liste de sélecteurs coupée) qui laissait `#amb` et `.planet` visibles. Elle masque maintenant `#amb`, `.planet`, `.foil`, `#fxc` (effets de curseur) en mode `bn-full`. La barre latérale est noire, sans flou ni bordure. En zoom profond (`bn-deep`, hors survol du bord gauche), la scène passe à `left:0` et tout l'écran est noir.
 - Rien d'autre n'a été changé.
 
-## 6. Bugs connus et points à surveiller (audit du 2026-11-28, version `1795891698-f24c`)
-Rien n'est corrigé : chaque point attend la décision de l'utilisateur (« exécute » ou « laisse »).
-
-| N° | Gravité | Constat | Correction proposée |
-|---|---|---|---|
-| B1 | moyenne | **Bloc figé qui grossit** : la taille d'un bloc est fixée à l'entrée en modification. Si le contenu augmente après (notes, séances, habitudes), il est coupé avec un défilement interne. Mesuré : bloc « liste de notes » 64 px de haut pour 463 px de contenu. | Hauteur minimale = hauteur du contenu (le bloc grandit tout seul). |
-| B2 | faible | **Disposition par position** : Budget et Patrimoine (Finances) partagent la même disposition. Supprimer un objectif ou une habitude au milieu décale aussi les emplacements des suivants (non testé, déduit du code). | Clé par onglet et par identifiant de l'élément. |
-| B3 | faible | En modification, les boutons de l'en-tête (ex. « Nouvelle habitude ») ne répondent pas, sans explication. | Les laisser actifs, ou les griser. |
-| B4 | faible | **Allure** : « 28 km/h » est ignoré sans message (calcul avec 25 km/h) ; « 330 » est accepté comme 330 min/km (3 300 min). | Contrôle de saisie avec message. |
-| B5 | faible | **Autre cardio** : la distance est estimée avec une allure inventée de 5:00/km (rameur 20 min → 4 km), ce qui est trompeur. | Pas de distance sans allure ou distance saisie. |
-| B6 | faible | Un bloc d'endurance sans distance ni durée est supprimé sans message à l'enregistrement. | Message d'erreur. |
-| B7 | faible (ancien) | L'heure de fin d'une séance est plafonnée à 23:59 (vélo de 7 h à 18:00). | Autoriser le passage minuit, ou avertir. |
-| B8 | info | Cortex : au-delà de 260 éléments, les points ne s'affichent qu'en zoomant ; avec 300 fiches sans catégorie, des traits partent hors écran. | À traiter seulement si cela arrive. |
-| B9 | info | Écran étroit (≤ 760 px) : blocs non déplaçables (comme l'accueil). | Conçu ainsi. |
-| B10 | info | Météo en ligne, géolocalisation et miniature de galerie indisponibles dans l'aperçu. | Dépend de la plateforme. |
-
-Vérifié sans erreur : ouverture des 12 vues, 8 thèmes, mode blocs dans 8 onglets (aucun chevauchement), création de programmes pour les 5 sports, ancien programme de musculation, aperçu de séance, widget accueil, recherche, zoom noir du Cortex, retour hors du Cortex, affichage mobile 390 px, aucune erreur JavaScript.
-Non vérifié : rendu réel sur téléphone, avec vos vraies données, geste d'appui long à la main.
+## 6. Bugs connus et points à surveiller (audit du 2026-11-28)
+Corrigés le 2026-11-29 (décision : « corrige ceux qu'il faut ») : B1 (un bloc ne descend jamais sous la hauteur de son contenu, `bApply`), B2 en partie (la disposition de Finances est mémorisée par onglet : clé `finance:budget` / `finance:pat`, via `vkey()` ; le décalage à la suppression d'un élément au milieu d'une liste reste possible), B3 (boutons de l'en-tête `.vh` actifs en mode blocs, et cliquer dessus ne quitte plus le mode), B4 (`paceErr` : allure/vitesse invalide = message), B5 (autre cardio sans allure : plus de distance inventée), B6 (bloc sans distance ni durée = message), B7 (avertissement « dépasse minuit », fin plafonnée à 23:59, modèle de données inchangé).
+Restent : B8 (Cortex > 260 éléments), B9 (écran étroit, conçu ainsi), B10 (météo/géoloc selon la plateforme).
 
 ## 7. Journal des changements
 | Date | Version publiée | Changement |
@@ -106,3 +91,4 @@ Non vérifié : rendu réel sur téléphone, avec vos vraies données, geste d'a
 | 2026-11-28 | `1795890216-84cb` | Blocs déplaçables/redimensionnables dans les onglets (appui long), comme l'accueil. |
 | 2026-11-28 | `1795891019-7367` | Programmes détaillés : choix du sport (course, natation, vélo, marche, cardio) avec blocs adaptés, durée et distance estimées. |
 | 2026-11-28 | `1795891698-f24c` | Cortex : branches compactes qui grandissent avec leur contenu, vue d'ensemble complète sans zoomer. |
+- 2026-11-29 : synchronisation Supabase ; export/import JSON ; option « Afficher le mot de passe » ; correction de B1 à B7 (voir §6).
