@@ -19,7 +19,7 @@
 - Fichiers : `index.html` (app + balises PWA), `manifest.webmanifest`, `sw.js` (cache hors-ligne, `VERSION` à changer à chaque mise en ligne), `icons/`, `.nojekyll`, `README.md`, `CONCEPTION.md`.
 - Installation : Mac faite (Safari > Fichier > Ajouter au Dock). Téléphone : à faire (Safari > Partager > Sur l'écran d'accueil).
 - Workflow : `git pull`, modifier `index.html`, incrémenter `VERSION` dans `sw.js`, commit (avec les lignes Co-Authored-By et Claude-Session), push sur `main`. Le site se met à jour en ~1 min.
-- Sync Supabase (code écrit, clés `SB_URL` / `SB_KEY` à renseigner dans index.html, vides = panneau masqué) : table `atlas_state(user_id, data jsonb, updated_at bigint)` + RLS, auth e-mail/mot de passe via REST, `SB.sess.base` = dernier `updated_at` synchronisé ; l'autre appareil prime s'il a écrit depuis. Export/import JSON dans Paramètres > Données.
+- Sync Supabase ACTIVE et testée par l'utilisateur (projet `apdcwunulakkylcyspgm`, clé publishable dans `SB_KEY` ; ne jamais mettre la clé secrète ; GRANT select/insert/update à `authenticated` nécessaire ; confirmation e-mail active, Site URL = URL Pages) : table `atlas_state(user_id, data jsonb, updated_at bigint)` + RLS, auth e-mail/mot de passe via REST, `SB.sess.base` = dernier `updated_at` synchronisé ; l'autre appareil prime s'il a écrit depuis. Export/import JSON dans Paramètres > Données.
 - Décisions en attente : synchronisation entre appareils (données dans le navigateur de chaque appareil), qui est « administrateur » hors artefact (`isAdmin`), quels bugs B1–B10 corriger.
 
 ## 2. Procédure de modification
