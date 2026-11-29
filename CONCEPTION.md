@@ -244,9 +244,9 @@ Paramètres > Données : **Exporter une sauvegarde** (fichier `atlas-AAAA-MM-JJ.
 | 2026-11-29 | `65d0776` | Accès administrateur réservé à `julien.cln.2006@gmail.com` (avant : tout visiteur était administrateur). |
 | 2026-11-29 | `745927a`, `0d6137b` | Barre de navigation : un cadenas par groupe verrouillé avec étiquette PLUS / ATLAS (fin des icônes superposées), icônes visibles sur téléphone. |
 | 2026-11-29 | `18e2f30` | Fiche : collaboration Claude/ChatGPT, vérification du site (`sw.js` en `atlas-v10`). |
-| 2026-11-29 | `5f73a9c` | Règle : ChatGPT demande confirmation avant toute action GitHub. |
-| 2026-11-29 | (ce commit) | **Maintien de connexion** : case « Rester connecté », rafraîchissement unique du jeton, session conservée en cas de panne, `base` préservée ; 7 contrôles ajoutés (32 au total) ; service worker `atlas-v11`. |
+| 2026-11-29 | `b30dc89` | **Maintien de connexion** : case « Rester connecté », rafraîchissement unique du jeton, session conservée en cas de panne, `base` préservée ; 7 contrôles ajoutés (32 au total) ; service worker `atlas-v11`. |
 | 2026-11-29 | `4befb53` | Fiche réécrite en version détaillée ; ajout de `tests/` (25 contrôles, 32 depuis le maintien de connexion) ; décisions mises de côté consignées (§13). |
+| 2026-11-29 | `5f73a9c` | Règle : ChatGPT demande confirmation avant toute action GitHub. |
 
 ## 16. Collaboration Claude / ChatGPT (projet « Atlas »)
 - Claude est l'**IA principale** d'ATLAS : il réalise toutes les tâches, y compris celles qui reviendraient normalement à ChatGPT (idées, visuels décrits, deuxième avis), si la situation l'exige. ChatGPT complète (brainstorming, relecture, idées visuelles) mais ne remplace pas Claude. À ce jour, seul Claude a un accès en écriture au dépôt (via la session connectée à GitHub) ; tout changement proposé par ChatGPT est repris par Claude dans le dépôt, avec test et entrée au Journal. **ChatGPT doit demander la confirmation explicite de l'utilisateur avant toute action sur GitHub**, ne touche jamais directement `main` (pull requests ou lecture seule), et toute idée est d'abord soumise à Claude pour validation et avis critique.
