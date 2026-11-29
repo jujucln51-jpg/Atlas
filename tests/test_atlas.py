@@ -86,5 +86,28 @@ with sync_playwright() as p:
     B.wait_for_timeout(4000); A.evaluate("S.name='Phone2';save()"); A.wait_for_timeout(3800)
     B.evaluate("sbSync(true)"); B.wait_for_timeout(800)
     check('sync : une modification de A arrive sur B', B.evaluate("S.name") == 'Phone2')
+
+    # 11. rester connecté : jetons rafraîchis, session conservée, base préservée
+    C = dev()
+    C.evaluate("S.name='Persist';save();go('settings')"); C.wait_for_timeout(300)
+    C.fill('#sbf [name=e]', 'keep@b.fr'); C.fill('#sbf [name=p]', 'secret1')
+    check('connexion : case « Rester connecté » cochée par défaut', C.is_checked('#sbk'))
+    C.click('[data-m=up]'); C.wait_for_timeout(1200)
+    check('session enregistrée de façon durable (localStorage)', C.evaluate("!!localStorage.getItem('atlas.sb')&&!sessionStorage.getItem('atlas.sb')"))
+    C.evaluate("SB.sess.base=12345;SB.sess.exp=0;sbStore()")
+    mock_supabase.MODE['refresh_calls'] = 0
+    C.evaluate("Promise.all([sbToken(),sbToken(),sbToken()])"); C.wait_for_timeout(800)
+    check('jeton expiré : un seul rafraîchissement même en parallèle', mock_supabase.MODE['refresh_calls'] == 1, mock_supabase.MODE['refresh_calls'])
+    check('après rafraîchissement : toujours connecté, base conservée', C.evaluate("!!SB.sess&&SB.sess.base===12345&&SB.sess.exp>Date.now()/1000"))
+    C.evaluate("SB.sess.exp=0;sbStore()"); mock_supabase.MODE['refresh_status'] = 500
+    C.evaluate("sbToken()"); C.wait_for_timeout(500)
+    check('panne du serveur au rafraîchissement : la session est conservée', C.evaluate("!!SB.sess"))
+    mock_supabase.MODE['refresh_status'] = 200
+    C.evaluate("SB.sess.rt='rt-faux';SB.sess.exp=0;sbStore()"); C.evaluate("sbToken()"); C.wait_for_timeout(500)
+    check('jeton refusé définitivement : déconnexion avec message', C.evaluate("SB.sess===null&&!localStorage.getItem('atlas.sb')"))
+    # connexion limitée à la fenêtre
+    D = dev(); D.evaluate("go('settings')"); D.wait_for_timeout(300)
+    D.fill('#sbf [name=e]', 'keep@b.fr'); D.fill('#sbf [name=p]', 'secret1'); D.uncheck('#sbk'); D.click('[data-m=in]'); D.wait_for_timeout(1200)
+    check('« Rester connecté » décochée : session limitée à la fenêtre (sessionStorage)', D.evaluate("!!sessionStorage.getItem('atlas.sb')&&!localStorage.getItem('atlas.sb')"), D.evaluate("SB.msg"))
     b.close()
 print('\n%d échec(s)' % len(fails)); sys.exit(1 if fails else 0)

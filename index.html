@@ -815,15 +815,20 @@ function save(){
 /* ---------- synchronisation entre appareils (Supabase) ---------- */
 var SB_URL='https://apdcwunulakkylcyspgm.supabase.co',SB_KEY='sb_publishable_qvvUg7jSJ2EVGkSRUvWMHQ_l3AbWPjF';
 var SB={force:false,sess:null,t:null,busy:false,last:0,msg:'',dirty:false,pulled:0};
-try{SB.sess=JSON.parse(localStorage.getItem('atlas.sb'))}catch(e){}
+function sbKeep(){try{return localStorage.getItem('atlas.keep')!=='0'}catch(e){return true}}
+function sbLoad(){let j=null;try{j=JSON.parse(localStorage.getItem('atlas.sb'))}catch(e){}if(!j)try{j=JSON.parse(sessionStorage.getItem('atlas.sb'))}catch(e){}return j}
+try{SB.sess=sbLoad()}catch(e){}
 const sbOn=()=>!!(SB_URL&&SB_KEY);
-function sbStore(){try{if(SB.sess)localStorage.setItem('atlas.sb',JSON.stringify(SB.sess));else localStorage.removeItem('atlas.sb')}catch(e){}}
+function sbStore(){
+  try{localStorage.removeItem('atlas.sb')}catch(e){}try{sessionStorage.removeItem('atlas.sb')}catch(e){}
+  if(!SB.sess)return;const v=JSON.stringify(SB.sess);
+  try{(sbKeep()?localStorage:sessionStorage).setItem('atlas.sb',v)}catch(e){}}
 function sbInfo(m){SB.msg=m;const el=document.getElementById('sbs');if(el)el.textContent=m}
-function sbSession(r){const j=r;SB.sess={at:j.access_token,rt:j.refresh_token,exp:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600),email:(j.user&&j.user.email)||'',uid:j.user&&j.user.id};sbStore()}
+function sbSession(r){const j=r,o=SB.sess||{};SB.sess={at:j.access_token,rt:j.refresh_token,exp:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600),email:(j.user&&j.user.email)||o.email||'',uid:(j.user&&j.user.id)||o.uid,base:o.base||0};sbStore()}
 async function sbAuth(path,body){
   const r=await fetch(SB_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(sbErr(j));
+  if(!r.ok){const e=new Error(sbErr(j));e.definitive=r.status>=400&&r.status<500&&r.status!==429&&r.status!==408;throw e}
   return j}
 function sbErr(j){const m=String((j&&(j.msg||j.error_description||j.message||j.error))||'');
   if(/invalid login/i.test(m))return 'E-mail ou mot de passe incorrect.';
@@ -831,11 +836,22 @@ function sbErr(j){const m=String((j&&(j.msg||j.error_description||j.message||j.e
   if(/password/i.test(m)&&/6|short|weak/i.test(m))return 'Mot de passe trop court (6 caractères minimum).';
   if(/email.*confirm|confirm/i.test(m))return 'Confirmation e-mail requise : désactive « Confirm email » dans Supabase.';
   return m||'Erreur de connexion.'}
+var sbRefreshing=null;
 async function sbToken(){
   if(!SB.sess)return null;
   if(SB.sess.exp-60>Date.now()/1000)return SB.sess.at;
-  try{const j=await sbAuth('token?grant_type=refresh_token',{refresh_token:SB.sess.rt});sbSession(j);return SB.sess.at}
-  catch(e){if(/invalid|expired|not found|used/i.test(e.message)){SB.sess=null;sbStore();sbInfo('Session expirée : reconnecte-toi.');detectAdmin('quiet')}return null}}
+  if(sbRefreshing)return sbRefreshing;
+  sbRefreshing=(async()=>{
+    const rt=SB.sess.rt;
+    try{const j=await sbAuth('token?grant_type=refresh_token',{refresh_token:rt});sbSession(j);return SB.sess.at}
+    catch(e){
+      /* un autre onglet de l'app a peut-être déjà rafraîchi : on reprend sa session */
+      const o=sbLoad();if(o&&o.rt&&o.rt!==rt&&o.exp-30>Date.now()/1000){o.base=Math.max(o.base||0,SB.sess.base||0);SB.sess=o;return o.at}
+      /* déconnexion seulement si le serveur refuse définitivement le jeton ; une panne réseau ou serveur garde la session */
+      if(e.definitive){SB.sess=null;sbStore();sbInfo('Session expirée : reconnecte-toi.');detectAdmin('quiet')}
+      return null}
+    finally{sbRefreshing=null}})();
+  return sbRefreshing}
 async function sbRest(path,opt){
   const tk=await sbToken();if(!tk)throw new Error('non connecté');
   opt=opt||{};opt.headers=Object.assign({apikey:SB_KEY,Authorization:'Bearer '+tk,'Content-Type':'application/json'},opt.headers||{});
@@ -885,18 +901,18 @@ function sbChoose(row){
 async function sbLogin(email,pw,create){
   const j=create?await sbAuth('signup',{email,password:pw}):await sbAuth('token?grant_type=password',{email,password:pw});
   if(!j.access_token)throw new Error('Confirmation e-mail requise : désactive « Confirm email » dans Supabase.');
-  sbSession(j);detectAdmin('quiet');
+  sbSession(j);try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}detectAdmin('quiet');
   const row=await sbPull();
   if(!row){SB.force=true;await sbPush()}else if(row.updated_at===S.updatedAt){sbBase(row.updated_at);sbInfo('Synchronisé : à jour.')}else sbChoose(row)}
 function syncPanel(){
   if(!sbOn())return '';
   const f='display:flex;flex-direction:column;gap:12px';
-  if(SB.sess)return '<div class="panel" style="display:flex;flex-direction:column;gap:16px"><div class="mh" style="margin:0"><b>Synchronisation</b></div><p class="hint">Connecté : <b>'+esc(SB.sess.email)+'</b></p><p class="hint" id="sbs">'+esc(SB.msg||'Les modifications sont envoyées automatiquement.')+'</p><div class="seg"><button class="btn" id="sbn">Synchroniser maintenant</button><button class="btn ghost" id="sbo">Se déconnecter</button></div></div>';
-  return '<div class="panel" style="display:flex;flex-direction:column;gap:16px"><div class="mh" style="margin:0"><b>Synchronisation</b></div><p class="hint">Connecte-toi avec le même compte sur chaque appareil pour retrouver tes données partout.</p><form id="sbf" style="'+f+'"><input name="e" type="email" placeholder="E-mail" autocomplete="email" required style="padding:11px 13px;border-radius:13px;background:var(--card);border:1px solid var(--line);color:var(--txt)"><input name="p" type="password" placeholder="Mot de passe (6 caractères min.)" autocomplete="current-password" required minlength="6" style="padding:11px 13px;border-radius:13px;background:var(--card);border:1px solid var(--line);color:var(--txt)"><label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer"><input type="checkbox" id="sbv" style="width:auto"> Afficher le mot de passe</label><p class="hint" id="sbs">'+esc(SB.msg)+'</p><div class="seg"><button class="btn" data-m="in">Se connecter</button><button type="button" class="btn ghost" data-m="up">Créer un compte</button></div></form></div>'}
+  if(SB.sess)return '<div class="panel" style="display:flex;flex-direction:column;gap:16px"><div class="mh" style="margin:0"><b>Synchronisation</b></div><p class="hint">Connecté : <b>'+esc(SB.sess.email)+'</b></p><p class="hint">'+(sbKeep()?'Tu restes connecté sur cet appareil.':'Connexion limitée à cette fenêtre : tu seras déconnecté à sa fermeture.')+'</p><p class="hint" id="sbs">'+esc(SB.msg||'Les modifications sont envoyées automatiquement.')+'</p><div class="seg"><button class="btn" id="sbn">Synchroniser maintenant</button><button class="btn ghost" id="sbo">Se déconnecter</button></div></div>';
+  return '<div class="panel" style="display:flex;flex-direction:column;gap:16px"><div class="mh" style="margin:0"><b>Synchronisation</b></div><p class="hint">Connecte-toi avec le même compte sur chaque appareil pour retrouver tes données partout.</p><form id="sbf" style="'+f+'"><input name="e" type="email" placeholder="E-mail" autocomplete="email" required style="padding:11px 13px;border-radius:13px;background:var(--card);border:1px solid var(--line);color:var(--txt)"><input name="p" type="password" placeholder="Mot de passe (6 caractères min.)" autocomplete="current-password" required minlength="6" style="padding:11px 13px;border-radius:13px;background:var(--card);border:1px solid var(--line);color:var(--txt)"><label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer"><input type="checkbox" id="sbv" style="width:auto"> Afficher le mot de passe</label><label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer"><input type="checkbox" id="sbk" style="width:auto"'+(sbKeep()?' checked':'')+'> Rester connecté sur cet appareil</label><p class="hint" id="sbs">'+esc(SB.msg)+'</p><div class="seg"><button class="btn" data-m="in">Se connecter</button><button type="button" class="btn ghost" data-m="up">Créer un compte</button></div></form></div>'}
 function syncWire(el){
   const f=el.querySelector('#sbf');
   const v=el.querySelector('#sbv');if(v)v.onchange=()=>{f.querySelector('[name=p]').type=v.checked?'text':'password'};
-  if(f){const run=async create=>{const d=new FormData(f);sbInfo('Connexion…');try{await sbLogin(String(d.get('e')).trim(),String(d.get('p')),create);go('settings')}catch(e){sbInfo(e.message)}};
+  if(f){const run=async create=>{const d=new FormData(f);try{localStorage.setItem('atlas.keep',f.querySelector('#sbk').checked?'1':'0')}catch(e){}sbInfo('Connexion…');try{await sbLogin(String(d.get('e')).trim(),String(d.get('p')),create);go('settings')}catch(e){sbInfo(e.message)}};
     f.onsubmit=e=>{e.preventDefault();run(false)};f.querySelector('[data-m=up]').onclick=()=>run(true)}
   const n=el.querySelector('#sbn');if(n)n.onclick=()=>sbSync(true);
   const o=el.querySelector('#sbo');if(o)o.onclick=()=>{SB.sess=null;sbStore();SB.msg='';go('settings');detectAdmin('quiet')}}

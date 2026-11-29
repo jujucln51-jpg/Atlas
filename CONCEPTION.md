@@ -1,6 +1,6 @@
 # ATLAS : fiche de conception (version détaillée)
 
-> Document de référence **à relire en début de toute tâche** sur ATLAS et **à mettre à jour après chaque changement** (§15 Journal + les sections touchées). Il est écrit pour qu'une IA (Claude, ChatGPT) ou une personne qui reprend le projet sans historique puisse travailler sans rien casser. Dernière mise à jour complète : 2026-11-29 (site en version service worker `atlas-v10`).
+> Document de référence **à relire en début de toute tâche** sur ATLAS et **à mettre à jour après chaque changement** (§15 Journal + les sections touchées). Il est écrit pour qu'une IA (Claude, ChatGPT) ou une personne qui reprend le projet sans historique puisse travailler sans rien casser. Dernière mise à jour complète : 2026-11-29 (site en version service worker `atlas-v11`).
 > Ce fichier est dans un dépôt **public** : n'y mettre aucune donnée personnelle ni secret (voir §11). Le contexte personnel de l'utilisateur est dans un fichier séparé, `CONTEXTE.md`, qui n'est pas dans ce dépôt.
 
 ## 0. Lecture rapide (checklist de reprise)
@@ -18,7 +18,7 @@
 - **Synchronisation** : active entre téléphone et Mac via Supabase (§8), avec export/import JSON en secours (§8.6).
 - **Administrateur** : uniquement le compte `julien.cln.2006@gmail.com` connecté dans Paramètres > Synchronisation (§9).
 - **Ancien artefact Claude** (privé, abandonné comme source) : slug `1c7a51c6-03c0-46c8-a7c3-3b15eede2dae`, URL `https://claude.ai/artifact/4WxiLENZrhcL86MEqgnG9B`, dernière version publiée `1795891698-f24c`, capacités `db` et `user`. Il n'est plus mis à jour (il ne contient ni PWA, ni synchro Supabase, ni les corrections B1–B7, ni la barre de navigation actuelle). Ne pas le republier sans demande explicite ; le fichier original de l'utilisateur (avant toute reprise) était `ATLAS___Personal_Operating_System.html`, joint à la conversation initiale.
-- **Dernier état de test connu** : `python3 tests/test_atlas.py` → 25 contrôles, 0 échec (2026-11-29).
+- **Dernier état de test connu** : `python3 tests/test_atlas.py` → 32 contrôles, 0 échec (2026-11-29).
 
 ## 2. Où vit quoi
 | Élément | Emplacement | Remarque |
@@ -146,8 +146,8 @@ grant select, insert, update on public.atlas_state to authenticated;
 
 ### 8.3 Code (section « synchronisation entre appareils »)
 - Constantes `SB_URL`, `SB_KEY` (clé **publishable** `sb_publishable_…`, publique par conception) ; vide = panneau masqué (`sbOn()`).
-- Session `SB.sess = {at, rt, exp, email, uid, base}` dans `localStorage` `atlas.sb` ; `base` = `updated_at` de la dernière version synchronisée avec le serveur.
-- Fonctions : `sbAuth` (inscription `signup`, connexion `token?grant_type=password`, rafraîchissement), `sbToken` (rafraîchit si < 60 s ; si le rafraîchissement échoue pour cause d'invalidité, déconnecte et prévient), `sbRest` (requêtes REST avec `cache:'no-store'`), `sbPull`, `sbPush`, `sbSchedule`, `sbApply`, `sbSync`, `sbChoose`, `sbLogin`, `syncPanel`/`syncWire` (interface dans Paramètres), `sbErr` (messages d'erreur en français).
+- Session `SB.sess = {at, rt, exp, email, uid, base}` dans `localStorage` `atlas.sb` (ou `sessionStorage` si « Rester connecté » est décoché) ; `base` = `updated_at` de la dernière version synchronisée avec le serveur.
+- Fonctions : `sbAuth` (inscription `signup`, connexion `token?grant_type=password`, rafraîchissement), `sbToken` (voir §8.7), `sbRest` (requêtes REST avec `cache:'no-store'`), `sbPull`, `sbPush`, `sbSchedule`, `sbApply`, `sbSync`, `sbChoose`, `sbLogin`, `syncPanel`/`syncWire` (interface dans Paramètres), `sbErr` (messages d'erreur en français).
 - Ligne unique par compte : `atlas_state(user_id, data = S entier, updated_at = S.updatedAt)`, écriture par `POST …?on_conflict=user_id` avec `Prefer: resolution=merge-duplicates`.
 
 ### 8.4 Règles de synchronisation
@@ -162,6 +162,12 @@ grant select, insert, update on public.atlas_state to authenticated;
 - Un `<input minlength=6>` empêche l'envoi du formulaire avant tout appel réseau (le test doit utiliser un mot de passe de ≥ 6 caractères).
 - Le service worker mettait en cache les GET vers le serveur de test : l'hôte du faux serveur doit contenir « supabase » (`supabase.localhost`).
 - Un `save()` incident (rendu d'une vue) après réception ne doit pas repartir en envoi : d'où le délai de silence `SB.mute`.
+
+### 8.7 Maintien de connexion (« Rester connecté »)
+- Case **« Rester connecté sur cet appareil »**, cochée par défaut, dans le formulaire de Paramètres > Synchronisation. Réglage propre à l'appareil : `localStorage` `atlas.keep` (`'0'` = session limitée). Coché : la session vit dans `localStorage` (survit à la fermeture de l'app) ; décoché : dans `sessionStorage` (déconnexion à la fermeture de la fenêtre). Après une connexion, l'app demande `navigator.storage.persist()` pour limiter l'effacement des données par le navigateur.
+- Le jeton d'accès dure ≈ 1 h ; `sbToken()` le rafraîchit avec le jeton de rafraîchissement dès qu'il reste moins de 60 s. **Un seul rafraîchissement à la fois** (promesse partagée `sbRefreshing`) : Supabase invalide un jeton de rafraîchissement déjà utilisé, deux appels simultanés déconnectaient l'utilisateur. Si le rafraîchissement échoue parce qu'un autre onglet de l'app l'a déjà fait, on reprend sa session. **Déconnexion uniquement si le serveur refuse définitivement le jeton** (erreur 4xx hors 408/429, drapeau `e.definitive`) ; une panne réseau ou serveur conserve la session.
+- `sbSession()` conserve `base` (avant le 2026-11-29 elle le remettait à 0 à chaque rafraîchissement, ce qui pouvait faire écraser des modifications locales par les données du serveur).
+- Limite : si Supabase impose une durée de vie maximale des sessions ou une expiration par inactivité (réglages du projet, plans payants), l'utilisateur devra se reconnecter ; l'app le dit (« Session expirée : reconnecte-toi »). Les Safari « site web » non installés peuvent aussi effacer leurs données après des jours sans usage ; l'app installée sur l'écran d'accueil/Dock y échappe en général.
 
 ### 8.6 Export / import (secours)
 Paramètres > Données : **Exporter une sauvegarde** (fichier `atlas-AAAA-MM-JJ.json` = `S`), **Importer une sauvegarde** (valide la présence de `events[]` et `layout[]`, demande confirmation, remplace `S`, `migrate()`), « Afficher mes données (JSON) », « Tout réinitialiser ». Utile aussi avant tout changement d'adresse du site.
@@ -238,7 +244,9 @@ Paramètres > Données : **Exporter une sauvegarde** (fichier `atlas-AAAA-MM-JJ.
 | 2026-11-29 | `65d0776` | Accès administrateur réservé à `julien.cln.2006@gmail.com` (avant : tout visiteur était administrateur). |
 | 2026-11-29 | `745927a`, `0d6137b` | Barre de navigation : un cadenas par groupe verrouillé avec étiquette PLUS / ATLAS (fin des icônes superposées), icônes visibles sur téléphone. |
 | 2026-11-29 | `18e2f30` | Fiche : collaboration Claude/ChatGPT, vérification du site (`sw.js` en `atlas-v10`). |
-| 2026-11-29 | (ce commit) | Fiche réécrite en version détaillée ; ajout de `tests/` (25 contrôles) ; décisions mises de côté consignées (§13). |
+| 2026-11-29 | `5f73a9c` | Règle : ChatGPT demande confirmation avant toute action GitHub. |
+| 2026-11-29 | (ce commit) | **Maintien de connexion** : case « Rester connecté », rafraîchissement unique du jeton, session conservée en cas de panne, `base` préservée ; 7 contrôles ajoutés (32 au total) ; service worker `atlas-v11`. |
+| 2026-11-29 | `4befb53` | Fiche réécrite en version détaillée ; ajout de `tests/` (25 contrôles, 32 depuis le maintien de connexion) ; décisions mises de côté consignées (§13). |
 
 ## 16. Collaboration Claude / ChatGPT (projet « Atlas »)
 - Claude est l'**IA principale** d'ATLAS : il réalise toutes les tâches, y compris celles qui reviendraient normalement à ChatGPT (idées, visuels décrits, deuxième avis), si la situation l'exige. ChatGPT complète (brainstorming, relecture, idées visuelles) mais ne remplace pas Claude. À ce jour, seul Claude a un accès en écriture au dépôt (via la session connectée à GitHub) ; tout changement proposé par ChatGPT est repris par Claude dans le dépôt, avec test et entrée au Journal. **ChatGPT doit demander la confirmation explicite de l'utilisateur avant toute action sur GitHub**, ne touche jamais directement `main` (pull requests ou lecture seule), et toute idée est d'abord soumise à Claude pour validation et avis critique.
