@@ -83,6 +83,13 @@
 Corrigés le 2026-11-29 (décision : « corrige ceux qu'il faut ») : B1 (un bloc ne descend jamais sous la hauteur de son contenu, `bApply`), B2 en partie (la disposition de Finances est mémorisée par onglet : clé `finance:budget` / `finance:pat`, via `vkey()` ; le décalage à la suppression d'un élément au milieu d'une liste reste possible), B3 (boutons de l'en-tête `.vh` actifs en mode blocs, et cliquer dessus ne quitte plus le mode), B4 (`paceErr` : allure/vitesse invalide = message), B5 (autre cardio sans allure : plus de distance inventée), B6 (bloc sans distance ni durée = message), B7 (avertissement « dépasse minuit », fin plafonnée à 23:59, modèle de données inchangé).
 Restent : B8 (Cortex > 260 éléments), B9 (écran étroit, conçu ainsi), B10 (météo/géoloc selon la plateforme).
 
+## 8. Collaboration Claude / ChatGPT (projet « Atlas »)
+- Claude est l'**IA principale** d'ATLAS : il réalise toutes les tâches, y compris celles qui reviendraient normalement à ChatGPT (idées, visuels décrits, deuxième avis), si la situation l'exige. ChatGPT complète (brainstorming, images, relecture) mais ne remplace pas Claude.
+- Les deux IA partagent un fichier de contexte commun (`CONTEXTE.md`, gardé hors de ce dépôt public car il contient des informations personnelles) et cette fiche de conception, ajoutés au projet « Atlas » de chaque outil.
+- Passation entre IA : objectif, contexte utile, déjà fait, attendu, contraintes, format de réponse. Relecture croisée : chercher d'abord ce qui est faux ou fragile.
+- Règle de désaccord : aucune des deux IA ne s'aligne sur l'avis de l'utilisateur ni sur celui de l'autre ; elle donne l'avis qu'elle juge le meilleur.
+- Prochaine fonctionnalité prévue : **garde-robe** (vêtements enregistrés par l'utilisateur, tenue du jour proposée par l'IA selon la météo).
+
 ## 7. Journal des changements
 | Date | Version publiée | Changement |
 |---|---|---|
@@ -95,3 +102,4 @@ Restent : B8 (Cortex > 260 éléments), B9 (écran étroit, conçu ainsi), B10 (
 - 2026-11-29 : administrateur = uniquement le compte `ADMIN_EMAIL` (julien.cln.2006@gmail.com) connecté via la synchronisation, ou propriétaire de l'artefact Claude ; avant, `detectAdmin` mettait `a=true` par défaut, donc tout visiteur du site était administrateur. Contrôle côté application seulement (n'est pas une sécurité serveur).
 - 2026-11-29 : barre de navigation (plan Gratuit) : les espaces verrouillés ne s'empilent plus en 3 icônes superposées ; un cadenas par groupe (Plus, Atlas) avec pastille du nombre d'espaces et étiquette du plan (masquée sur téléphone) ; le clic ouvre toujours le menu radial. Sur téléphone, les icônes se partagent la largeur (plus d'icônes coupées).
 - 2026-11-29 : étiquettes PLUS / ATLAS plus grandes et en gras sous chaque cadenas, aussi sur téléphone.
+- 2026-11-29 : vérification avant extinction du Mac : site en ligne, `sw.js` en `atlas-v10` (identique au dépôt), manifest et service worker déclarés, syntaxe JS valide. Ajout de la section 8 (collaboration Claude / ChatGPT, projet « Atlas »).
