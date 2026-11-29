@@ -1,105 +1,248 @@
-# ATLAS : fiche de conception
+# ATLAS : fiche de conception (version détaillée)
 
-> Document de référence à relire en début de tâche et à mettre à jour après chaque changement (voir « Journal »).
+> Document de référence **à relire en début de toute tâche** sur ATLAS et **à mettre à jour après chaque changement** (§15 Journal + les sections touchées). Il est écrit pour qu'une IA (Claude, ChatGPT) ou une personne qui reprend le projet sans historique puisse travailler sans rien casser. Dernière mise à jour complète : 2026-11-29 (site en version service worker `atlas-v10`).
+> Ce fichier est dans un dépôt **public** : n'y mettre aucune donnée personnelle ni secret (voir §11). Le contexte personnel de l'utilisateur est dans un fichier séparé, `CONTEXTE.md`, qui n'est pas dans ce dépôt.
 
-## 1. Identité
-- Application : ATLAS, « Personal Operating System ». Interface en français.
-- Format : un seul fichier HTML (CSS et JS en ligne, environ 3 600 lignes). Aucune bibliothèque externe, sauf une feuille de style Google Fonts.
-- Fichier de travail : `/home/claude/atlas/index.html`
-- Original de l'utilisateur (intact) : `/mnt/user-data/uploads/e6710527-ATLAS___Personal_Operating_System.html`
-- Artefact publié (privé) :
-  - slug : `1c7a51c6-03c0-46c8-a7c3-3b15eede2dae`
-  - URL : https://claude.ai/artifact/4WxiLENZrhcL86MEqgnG9B
-  - version courante : `1795891698-f24c`
-  - capacités déclarées : `db`, `user`
-  - contrat : 0.2.99, icône « Chart »
+## 0. Lecture rapide (checklist de reprise)
+1. Lire ce fichier en entier (au moins §1, §2, §3, §11, §13, §14) puis le `CONTEXTE.md` fourni par l'utilisateur.
+2. Se placer dans une copie à jour du dépôt : `git pull` (ou re-cloner, voir §3.1). **Le dépôt GitHub est la seule source de vérité.** Les dossiers de travail `/home/claude/atlas` et `/home/claude/atlas-site` sont éphémères et peuvent être périmés ou absents.
+3. Avant toute modification : lancer les tests (`python3 tests/test_atlas.py`, §12) pour connaître l'état de départ ; après : relancer, corriger, puis publier (§3.2).
+4. Ne jamais accepter, stocker ni recopier un secret (clé `sb_secret_…`, `service_role`, mot de passe). Seule la clé « publishable » de Supabase est publique par conception (§8, §11).
+5. Mettre à jour le Journal (§15) et pousser. Résumer à l'utilisateur ce qui change pour lui, en français, étape par étape, car il découvre le Mac, GitHub et Supabase (voir `CONTEXTE.md`).
 
-## 1 bis. Hébergement GitHub Pages + PWA (en ligne)
-- Dépôt : https://github.com/jujucln51-jpg/Atlas (public, branche `main`), cloné dans `/home/claude/atlas-repo`. Site : https://jujucln51-jpg.github.io/Atlas/ (Pages activé à la main : Settings > Pages > Deploy from a branch > main > / root).
-- Fichiers : `index.html` (app + balises PWA), `manifest.webmanifest`, `sw.js` (cache hors-ligne, `VERSION` à changer à chaque mise en ligne), `icons/`, `.nojekyll`, `README.md`, `CONCEPTION.md`.
-- Installation : Mac faite (Safari > Fichier > Ajouter au Dock). Téléphone : à faire (Safari > Partager > Sur l'écran d'accueil).
-- Workflow : `git pull`, modifier `index.html`, incrémenter `VERSION` dans `sw.js`, commit (avec les lignes Co-Authored-By et Claude-Session), push sur `main`. Le site se met à jour en ~1 min.
-- Sync Supabase ACTIVE et testée par l'utilisateur (projet `apdcwunulakkylcyspgm`, clé publishable dans `SB_KEY` ; ne jamais mettre la clé secrète ; GRANT select/insert/update à `authenticated` nécessaire ; confirmation e-mail active, Site URL = URL Pages) : table `atlas_state(user_id, data jsonb, updated_at bigint)` + RLS, auth e-mail/mot de passe via REST, `SB.sess.base` = dernier `updated_at` synchronisé ; l'autre appareil prime s'il a écrit depuis. Export/import JSON dans Paramètres > Données.
-- Décisions en attente : synchronisation entre appareils (données dans le navigateur de chaque appareil), qui est « administrateur » hors artefact (`isAdmin`), quels bugs B1–B10 corriger.
+## 1. Identité et état actuel
+- **Produit** : ATLAS, « Personal Operating System ». Application web personnelle, interface en **français** : accueil à widgets, Notes, Cortex (graphe de connaissances 3D), Objectifs, Calendrier, Finances, Sport, Habitudes, Projets, Paramètres, Abonnement ; Bureau d'agents IA réservé à l'administrateur (V3, maquette).
+- **Format** : un seul fichier `index.html` (≈ 4 000 lignes, ≈ 410 Ko, CSS et JS en ligne, JavaScript sans framework ni build). Seule ressource externe : une feuille de style Google Fonts. Plus : `manifest.webmanifest`, `sw.js`, `icons/`.
+- **Hébergement** : GitHub Pages, dépôt public `https://github.com/jujucln51-jpg/Atlas` (branche `main`, dossier racine). **Adresse du site** : `https://jujucln51-jpg.github.io/Atlas/`. Mise en ligne automatique 1 à 2 minutes après un push sur `main`. Pages a été activé à la main par l'utilisateur (Settings > Pages > Deploy from a branch > main > / (root)) ; l'API refuse de le faire depuis l'environnement de Claude.
+- **Installation (PWA)** : faite sur le Mac (Safari > Fichier > Ajouter au Dock) et sur le téléphone (Safari > Partager > Sur l'écran d'accueil). Une app installée est liée à l'adresse du site : changer d'adresse oblige à réinstaller et fait perdre les données locales de l'appareil (récupérables par la synchronisation ou une sauvegarde).
+- **Synchronisation** : active entre téléphone et Mac via Supabase (§8), avec export/import JSON en secours (§8.6).
+- **Administrateur** : uniquement le compte `julien.cln.2006@gmail.com` connecté dans Paramètres > Synchronisation (§9).
+- **Ancien artefact Claude** (privé, abandonné comme source) : slug `1c7a51c6-03c0-46c8-a7c3-3b15eede2dae`, URL `https://claude.ai/artifact/4WxiLENZrhcL86MEqgnG9B`, dernière version publiée `1795891698-f24c`, capacités `db` et `user`. Il n'est plus mis à jour (il ne contient ni PWA, ni synchro Supabase, ni les corrections B1–B7, ni la barre de navigation actuelle). Ne pas le republier sans demande explicite ; le fichier original de l'utilisateur (avant toute reprise) était `ATLAS___Personal_Operating_System.html`, joint à la conversation initiale.
+- **Dernier état de test connu** : `python3 tests/test_atlas.py` → 25 contrôles, 0 échec (2026-11-29).
 
-## 2. Procédure de modification
-1. Modifier `/home/claude/atlas/index.html` (Edit, ou script Python pour les remplacements multiples).
-2. Vérifier la syntaxe JS (extraire le `<script>` et le passer à `new Function` avec node).
-3. Republier avec `publish_files` (mode `patch`, `slug`, `base_version` = version courante), ou `edit_version` pour un petit remplacement de texte.
-4. Noter la nouvelle version ci-dessus et ajouter une ligne au journal.
-
-## 3. Contraintes de la plateforme (artefact)
-- `alert`, `confirm`, `prompt` sont bloqués : utiliser `modal()` ou `askDel(msg, fn)`.
-- Les capacités `db` et `user` doivent rester déclarées (`declare_capabilities`) après publication.
-- La page utilise `db`, donc pas de miniature automatique (à définir par le menu Partager).
-- Le CSP bloque `fetch` vers d'autres hôtes : la météo (Open-Meteo, géocodage, BigDataCloud) échoue proprement (`WXERR.net`) et la saisie manuelle reste possible. La géolocalisation peut être refusée.
-- Le stockage navigateur sert de secours seulement.
-
-## 4. Architecture
-- **État** : un objet global `S`, sauvegardé dans localStorage `atlas.v1` et recopié dans `db` à `data/users/<userId>/atlas` (`dbDoc.set({json, updatedAt})`).
-- **Capacités** : `claude.use('db')`, `claude.use('user')` ; `user.isOwner()` définit `isAdmin`.
-- **Tableau de bord** : grille de 12 colonnes à widgets positionnés en absolu, avec glisser-déposer, redimensionnement, mode édition par appui long, bouton d'ajout flottant et bibliothèque de widgets.
-- **Widgets** (registre `WT`) : calendar, sport, goal, goals, weather, tasks, habits, note, projects, brain, finance, notes, habit.
-- **Vues** : dashboard, notes, brain, goals, calendar, finance, sport, habits, projects, settings, subs, office (admin).
-  - brain (renommé « Cortex » partout dans l'interface ; l'identifiant interne reste `brain`) : graphe 3D à forces sur canvas (recherche, urgence, liens, panneau de création de notes, tâches, objectifs, événements et catégories).
-  - finance : donut de budget, portefeuilles, planification du mois suivant.
-  - sport : programmes, séances, estimateur de durée.
-  - habits : fréquence, quantité, séries, carte de chaleur.
-  - projects : modèles, assistant guidé, mode solo.
-- **Thèmes** (`THEMES`) : noir, ivoire, minuit, émeraude, bordeaux, marbre (shaders WebGL), verre, aurore. Effets de curseur : comète, traîne, étoiles, rideau.
-- **Formules** : `PLAN_RANK`, `VIEW_TIER`, `WIDGET_TIER` (free, plus, atlas, admin), avec aperçu admin.
-- **Citations** : tableau `QUOTES`, rotation quotidienne (changement à 5 h), édition admin.
-- **Météo** : Open-Meteo plus géocodage via `fetch` ; ville par défaut Nice, 14°.
-
-- **Blocs modifiables des autres onglets** (même geste que l'accueil) : code juste avant `viewDash`, préfixe `b*`.
-  - Vues concernées (`BV`) : notes, calendar, sport, goals, habits, projects, finance, settings. Pas le Cortex, le bureau ni les abonnements.
-  - Un « bloc » = enfant direct de `#view` (hors `.vh`), ou enfant d'un conteneur `cols/gg/hst/hbg/pgm` (rendu en `display:contents` quand la disposition est active). Clé de bloc : `index:première-classe`.
-  - Disposition stockée dans `S.vl[vue][clé] = {x,y,w,h}` (grille 12 colonnes, case = 24 px de haut, espace 16 px). Initialisée à partir de la position réelle des blocs.
-  - Appui long (560 ms) sur un bloc → mode `bedit` (classe `body.bedit`, barre `#bbar` avec Réinitialiser / Terminé). Déplacement : glisser le bloc. Redimensionnement : coin bas droit. Réutilise `resolve()` de l'accueil.
-  - Sans modification, la vue reste en flux naturel (la disposition est supprimée si rien n'a bougé). Un `MutationObserver` sur `#view` réapplique la disposition après chaque rendu (`bApply`).
-  - Écran étroit (≤ 760 px) : désactivé, les blocs restent empilés.
-  - Test automatisé possible avec Playwright + `/usr/bin/google-chrome` (voir `/tmp/t.py`, non conservé).
-
-- **Programmes détaillés multi-sports** (`workoutForm`, `wkEst`, `segCalc`, `PRS`) :
-  - Un programme (`S.workouts[]`) a un champ `sport` : gym (défaut, ancien format), run, swim, bike, walk, cardio. `exercises[]` contient soit des exercices (séries, répét., repos), soit des blocs d'endurance.
-  - Bloc d'endurance : `kind`, `reps` (1 = d'un coup), cible `tg` ('d' distance `dv`+`du` / 't' durée `tv`+`tu` s/min/h), `pace` (allure /km ou /100 m ; vitesse km/h pour le vélo), `zone` Z1 à Z5, récup `rt` ('t' secondes / 'd' mètres) + `rv` + `rs` (trot, marche, arrêt), natation : `stroke` et `equip`, `dp` dénivelé, `note`, `name` (titre généré).
-  - Estimation : durée et distance (allure par défaut 6:00/km course, 12:00/km marche, 2:12/100 m natation, 25 km/h vélo, signalée comme supposée). Les affichages (séances, widget accueil, listes) passent par `wkCount`, `wkMeta`, `wkLine`, `wkIc`.
-  - Formulaire : puces de sport, boutons de blocs prédéfinis (fractionné court/long, 30/30, côtes, 10 × 50 m, sortie 100 km, sortie 3 h…), puces de distances rapides (course, natation). Chaque sport garde sa liste en mémoire pendant l'édition.
-
-- **Cortex : disposition compacte** (`bnBuild`, `bnStep`, constante `RP`) :
-  - Longueur des liens calculée par branche (`e.l`) : feuille→catégorie `38+9√n`, catégorie→catégorie `100+24(√n1+√n2)` ; chaque catégorie a un rayon `bs` qui sert à les empêcher de se chevaucher.
-  - Répulsion à trois niveaux (`RP` = catégorie/catégorie 230, catégorie/feuille 45, feuille/feuille 12), gravité en z renforcée (`.02`) pour aplatir le réseau.
-  - Les feuilles sont visibles dès le cadrage global tant qu'il y a ≤ 260 éléments (`leafAll`) ; au-delà elles apparaissent au zoom 1,15. Étiquettes des feuilles à partir du zoom 1,9.
-  - Testé avec 12, 60 et 160 fiches : tout reste visible d'un coup d'œil, les branches grossissent avec leur contenu.
-
-## 5. Écarts par rapport à l'original
-- Ajout de `askDel(msg, fn)` (basé sur `modal()`) avant la section « formulaires métier ».
-- Quatre `confirm()` remplacés par `askDel` : suppression d'un point (objectif), d'un programme détaillé (`workoutForm`), d'une fiche (`viewBrainList`, `data-bdel`), d'un projet (`projDetail`, `#pdel`).
-- « Second cerveau » renommé en « Cortex » (textes, navigation, widget, recherche, plan atlas). Identifiants internes (`brain`, `bn-*`) inchangés.
-- Vue Cortex plein écran : règle CSS d'origine cassée (liste de sélecteurs coupée) qui laissait `#amb` et `.planet` visibles. Elle masque maintenant `#amb`, `.planet`, `.foil`, `#fxc` (effets de curseur) en mode `bn-full`. La barre latérale est noire, sans flou ni bordure. En zoom profond (`bn-deep`, hors survol du bord gauche), la scène passe à `left:0` et tout l'écran est noir.
-- Rien d'autre n'a été changé.
-
-## 6. Bugs connus et points à surveiller (audit du 2026-11-28)
-Corrigés le 2026-11-29 (décision : « corrige ceux qu'il faut ») : B1 (un bloc ne descend jamais sous la hauteur de son contenu, `bApply`), B2 en partie (la disposition de Finances est mémorisée par onglet : clé `finance:budget` / `finance:pat`, via `vkey()` ; le décalage à la suppression d'un élément au milieu d'une liste reste possible), B3 (boutons de l'en-tête `.vh` actifs en mode blocs, et cliquer dessus ne quitte plus le mode), B4 (`paceErr` : allure/vitesse invalide = message), B5 (autre cardio sans allure : plus de distance inventée), B6 (bloc sans distance ni durée = message), B7 (avertissement « dépasse minuit », fin plafonnée à 23:59, modèle de données inchangé).
-Restent : B8 (Cortex > 260 éléments), B9 (écran étroit, conçu ainsi), B10 (météo/géoloc selon la plateforme).
-
-## 8. Collaboration Claude / ChatGPT (projet « Atlas »)
-- Claude est l'**IA principale** d'ATLAS : il réalise toutes les tâches, y compris celles qui reviendraient normalement à ChatGPT (idées, visuels décrits, deuxième avis), si la situation l'exige. ChatGPT complète (brainstorming, images, relecture) mais ne remplace pas Claude.
-- Les deux IA partagent un fichier de contexte commun (`CONTEXTE.md`, gardé hors de ce dépôt public car il contient des informations personnelles) et cette fiche de conception, ajoutés au projet « Atlas » de chaque outil.
-- Passation entre IA : objectif, contexte utile, déjà fait, attendu, contraintes, format de réponse. Relecture croisée : chercher d'abord ce qui est faux ou fragile.
-- Règle de désaccord : aucune des deux IA ne s'aligne sur l'avis de l'utilisateur ni sur celui de l'autre ; elle donne l'avis qu'elle juge le meilleur.
-- Prochaine fonctionnalité prévue : **garde-robe** (vêtements enregistrés par l'utilisateur, tenue du jour proposée par l'IA selon la météo).
-
-## 7. Journal des changements
-| Date | Version publiée | Changement |
+## 2. Où vit quoi
+| Élément | Emplacement | Remarque |
 |---|---|---|
-| 2026-11-28 | `1795887015-87b8` | Republication de l'original, `confirm()` remplacés par `askDel`, capacités `db` et `user` déclarées. |
+| Code de l'app | `index.html` (dépôt) | seule source de vérité du code |
+| Installation et hors-ligne | `manifest.webmanifest`, `sw.js`, `icons/` (192, 512, maskable, apple-touch) | `VERSION` dans `sw.js` à incrémenter à chaque mise en ligne |
+| Fiche de conception | `CONCEPTION.md` (dépôt) | ce fichier |
+| Tests | `tests/` (dépôt) | §12 |
+| Contexte personnel et règles de collaboration | `CONTEXTE.md` | **hors dépôt** (données personnelles), donné par l'utilisateur aux IA |
+| Données utilisateur | `localStorage` (`atlas.v1`) de chaque appareil + table Supabase `atlas_state` | §4.1, §8 |
+| Session de synchronisation | `localStorage` (`atlas.sb`) | jeton d'accès, jeton de rafraîchissement, e-mail, identifiant, `base` |
+| Projet Supabase | `https://apdcwunulakkylcyspgm.supabase.co` | URL et clé publishable dans `index.html` (`SB_URL`, `SB_KEY`) |
+
+## 3. Procédures
+### 3.1 Obtenir une copie de travail (Claude)
+- Si le dépôt n'est pas encore attaché à la session : outil `mcp__claude-code-remote__add_repo` avec `owner: jujucln51-jpg`, `repo: Atlas`, `access: push`, puis exécuter la commande de clonage qu'il renvoie. (Sinon : `git clone https://github.com/jujucln51-jpg/Atlas.git`.)
+- Réglage git local : nom « Claude », e-mail `noreply@anthropic.com`.
+- Le `git push` affiche « This repository moved » (le dépôt s'appelait `atlas` en minuscules avant de devenir `Atlas`) : c'est sans conséquence.
+- Le shell de l'environnement n'a pas accès au site publié ni à Internet en général (liste blanche) : on ne peut pas vérifier le site en ligne depuis là. La vérification en ligne se fait côté utilisateur (ouvrir l'adresse, fermer/rouvrir l'app).
+
+### 3.2 Modifier et publier
+1. `git pull` (l'utilisateur ou une autre IA a pu pousser).
+2. Modifier `index.html` (Edit pour un remplacement unique ; script Python pour plusieurs remplacements, avec `assert` sur la présence de chaque ancre).
+3. **Syntaxe JS** : extraire le plus grand `<script>…</script>` et le passer à `node -e "new Function(code)"`.
+4. **Tests** : `python3 tests/test_atlas.py` (doit afficher 0 échec). Ajouter un test pour chaque nouveau comportement important.
+5. Incrémenter `VERSION` dans `sw.js` (`atlas-vN` → `atlas-vN+1`) : sans cela, les appareils gardent l'ancienne version en cache.
+6. Mettre à jour `CONCEPTION.md` (sections touchées + Journal §15).
+7. `git add -A && git commit` avec, en fin de message, les deux lignes d'attribution **fournies par la session en cours** (de la forme `Co-Authored-By: Claude <modèle> <noreply@anthropic.com>` et `Claude-Session: https://claude.ai/code/session_…`), puis `git push`.
+8. Dire à l'utilisateur d'attendre ≈ 1 minute puis de **fermer et rouvrir** l'app (le service worker récupère `index.html` en priorité réseau : un rechargement suffit parfois, deux ouvertures sont sûres).
+9. Retour arrière si besoin : `git revert <commit>` puis push (ne jamais réécrire l'historique).
+
+### 3.3 Actions que seul l'utilisateur peut faire
+Activer/changer GitHub Pages, créer ou régler les comptes (Supabase, Stripe, vendeur de domaine), saisir des identifiants ou des moyens de paiement, régénérer des clés. Claude fournit les étapes pas à pas (l'utilisateur est débutant) et ne les exécute pas à sa place.
+
+## 4. Architecture du code
+### 4.1 État (source unique de vérité)
+- Objet global `S`, créé par `seed()`, complété par `migrate()` à chaque chargement, sauvegardé par `save()` dans `localStorage` clé `atlas.v1` (`S.updatedAt = Date.now()` à chaque `save()`).
+- Clés de `S` (état de départ) : `v`, `updatedAt`, `name`, `theme`, `fx{cursor,planet,ambient,glass,glassT}`, `plan` (free/plus/atlas), `events[]`, `programs[]` (séances hebdomadaires : `sessions[{id,day,title,start,end,workoutId}]`), `activeProgram`, `goals[]` (`id,title,unit,cat,start,current,target,due,priority,history`), `tasks[]` (`id,title,done,subs,imp`), `habits[]` (`id,name,link,log,freq`), `notes[]` (`id,text,ts,brain`), `sessionDone`, `weather{mode,city,lat,lon,temp,cond,fc,ts}`, `layout[]` (widgets de l'accueil), `vl{}` (dispositions des blocs des autres onglets, §6.2), `qEdits{}`, `qs{}` (citations du jour), `fin{income,cats,wallets,extras,moved,v2}`, `brain{cats,cards,links}` (Cortex), `workouts[]` (programmes détaillés, §6.3), `projects[]`, `preview` (aperçu d'un plan par l'administrateur), `wv2`, `wx7`.
+- Toute nouvelle donnée doit être ajoutée avec une valeur par défaut dans `migrate()` (jamais supposer qu'une clé existe sur un ancien état).
+- Dans l'ancien artefact, l'état était aussi copié dans la capacité `db` (`claude.use('db')`) ; ce code (`dbDoc`) existe encore, gardé par `window.claude&&claude.use`, et ne sert plus hors artefact.
+
+### 4.2 Plan du fichier (ancres = commentaires de section)
+`/* ---------- utils ---------- */` → `state` → `synchronisation entre appareils (Supabase)` → `selectors / dérivés` → `sports` → `modal` → `formulaires métier` → `météo` → `widgets` → `tâches, habitudes, notes` → `Finances et patrimoine` → `Bureau` → `Cortex` + `Cortex : réseau 3D` → `grille` (widgets de l'accueil) → `recherche` → `navigation / vues` (`NAV`, `VIEW_TIER`, `renderNav`, `go`, `viewLocked`) → pointeur, fonds animés, WebGL (thèmes Marbre, Verre, Aurore) → `QUOTES` et citation du jour → `blocs déplaçables des autres onglets` → `viewDash` et les autres `view*` → `init` (`go('dashboard');wxRefresh();detectAdmin();`) → enregistrement du service worker (dernière balise `<script>`).
+
+### 4.3 Conventions et pièges de code
+- Helpers courants : `$`, `$$`, `esc()` (échappement HTML obligatoire pour tout texte utilisateur), `uid()`, `clamp`, `ymd`, `ic(nom)` (icône SVG), `modal(titre, champs, onOk, options)`, `sheet()`, `askDel(message, fn)` (suppression avec confirmation).
+- **`alert`, `confirm`, `prompt` sont proscrits** (bloqués dans l'artefact d'origine et mauvais en PWA) : utiliser `modal` / `askDel`.
+- Les vues sont des fonctions `view*(el)` qui réécrivent `#view` ; la navigation passe par `go(id)`. Tout `innerHTML` doit passer par `esc()`.
+- Les identifiants internes gardent leurs anciens noms (`brain` pour le Cortex, préfixe `bn-` côté CSS/JS du Cortex).
+- Les `let`/`const` de haut niveau sont inaccessibles avant leur ligne (zone morte temporelle) : le code de synchro utilise `var` et des fonctions pour pouvoir être appelé par `save()` très tôt.
+
+## 5. Navigation, vues, plans
+- `NAV` (ordre) : dashboard, notes, brain (Cortex), goals, calendar, finance, sport, habits, projects, settings ; `office` (Bureau) pour l'administrateur.
+- Paliers (`VIEW_TIER`) : **free** = dashboard, notes, goals, calendar, habits, settings, subs ; **plus** = sport, projects ; **atlas** = brain (Cortex), finance ; **admin** = office. `WIDGET_TIER` pour les widgets (ex. météo et tâches = plus). Thèmes par palier : Noir et Ivoire gratuits ; Minuit, Émeraude, Bordeaux = plus ; Marbre, Verre liquide, Aurore = atlas.
+- `effPlan()` = `S.preview || 'admin'` pour l'administrateur, sinon `S.plan || 'free'`. `canUse(palier)` compare via `PLAN_RANK` (free 0, plus 1, atlas 2, admin 3). Un visiteur est en plan **free** : les espaces plus/atlas sont verrouillés.
+- **Paiements : maquette seulement.** Les plans Plus (6,99 €/mois) et Atlas (10,99 €/mois) sont affichés (`PLANS`), mais aucun paiement réel n'existe : `S.plan` est modifiable côté client. Voir §13 pour la suite.
+- **Barre de navigation** (`renderNav`) : colonne à gauche sur ordinateur, barre en bas sur écran ≤ 760 px. Espaces accessibles : un bouton chacun. Espaces verrouillés : **un seul cadenas par groupe de palier** (`lockedGroups()` → bouton `.lkst`), avec une pastille du nombre d'espaces et l'étiquette en gras PLUS / ATLAS ; le clic ouvre un menu en arc (`openRad`/`#rad`) listant les espaces du groupe. Sur téléphone, les icônes se partagent la largeur (`flex:1 1 0`, 30 à 46 px) ; l'étiquette reste visible. (Avant le 2026-11-29, les espaces verrouillés s'empilaient en 3 icônes superposées : retirées volontairement, ne pas les remettre.)
+- **Bureau** (`viewOffice`) : maquette « V3 » réservée à l'administrateur.
+
+## 6. Modules fonctionnels
+### 6.1 Accueil (dashboard)
+Grille de 12 colonnes, widgets positionnés en absolu (`S.layout[]`), glisser-déposer, redimensionnement, mode édition par appui long, bouton flottant d'ajout, bibliothèque. Registre `WT` : calendar, sport, goal, goals, weather, tasks, habits, note, projects, brain, finance, notes, habit. Salutation (« Bonsoir/Bonjour, prénom »), citation du jour (`QUOTES`, rotation à 5 h sans doublon avant la fin du cycle, édition réservée à l'admin), recherche globale (⌘K).
+
+### 6.2 Blocs déplaçables des autres onglets (même geste que l'accueil)
+- Code juste avant `viewDash`, préfixe `b*`. Vues concernées (`BV`) : notes, calendar, sport, goals, habits, projects, finance, settings. Exclus : Cortex, Bureau, Abonnement.
+- Un **bloc** = enfant direct de `#view` (hors `.vh` en-tête et `.brz`), ou enfant d'un conteneur de `BWRAP` (`cols`, `gg`, `hst`, `hbg`, `pgm`, rendus en `display:contents` quand la disposition est active). Clé de bloc : `index:première-classe`.
+- Disposition : `S.vl[clé de vue][clé de bloc] = {x,y,w,h}` en cases (12 colonnes ; case = `BRH` 24 px de haut + espace `BG` 16 px). **Clé de vue** = `vkey()` : le nom de la vue, sauf Finances où c'est `finance:budget` ou `finance:pat` (une disposition par sous-onglet).
+- Appui long 560 ms sur un bloc → mode `bedit` (`body.bedit`, barre `#bbar` : Réinitialiser / Terminé). Glisser = déplacer, coin bas droit = redimensionner ; `resolve()` (celui de l'accueil) évite les chevauchements.
+- Sans modification, la vue reste en flux naturel (la disposition est supprimée si rien n'a bougé, drapeau `bDirty`). Un `MutationObserver` sur `#view` réapplique la disposition (`bApply`) après chaque rendu.
+- **Un bloc ne descend jamais sous la hauteur de son contenu** : `bApply` mesure `scrollHeight` et agrandit `p.h` si besoin (bug B1 corrigé).
+- Les boutons de l'en-tête (`.vh`) restent actifs en mode blocs et ne le quittent pas (B3 corrigé) ; le contenu des blocs, lui, ne répond plus aux clics.
+- Écran étroit (≤ 760 px) : désactivé, blocs empilés (par conception).
+- Limite connue (B2 partiel) : la clé de bloc dépend de la position ; supprimer un élément au milieu d'une liste peut décaler les dispositions suivantes.
+
+### 6.3 Sport
+- Programme hebdomadaire (`S.programs[].sessions[]`) : séance = jour, titre, début, fin, `workoutId` (programme détaillé lié, choisi par son nom avec un champ à saisie assistée) ; `sessionForm` estime la durée du programme lié (`wkEst`) et règle la fin. Si la séance dépasse minuit, la fin est plafonnée à 23:59 avec un avertissement (le modèle de données ne gère pas le passage de minuit, B7).
+- **Programmes détaillés** (`S.workouts[]`, `workoutForm`, `segCalc`, `wkEst`, `wkLine`, `PRS`) : champ `sport` ∈ gym (défaut, ancien format), run, swim, bike, walk, cardio. Musculation : `exercises[{id,name,sets,reps,rest}]`. Endurance : blocs `{kind, reps (1 = d'un coup), tg ('d' distance dv+du | 't' durée tv+tu en s/min/h), pace, zone Z1–Z5, rt ('t' secondes | 'd' mètres) + rv + rs (trot, marche, arrêt), stroke et equip (natation), dp (dénivelé), note, name (titre généré)}`.
+- Estimation durée/distance : allures par défaut 6:00/km (course), 12:00/km (marche), 2:12/100 m (natation, selon la nage), 25 km/h (vélo) ; signalées comme « supposées ». **Autre cardio sans allure : aucune distance inventée** (B5 corrigé).
+- **Validation** (`paceErr(sport, texte)`) : course/marche/cardio en min/km (« 5:30 », « 5,5 »), natation en min/100 m, vélo en km/h ; « 28 km/h » en course, « 330 » ou du texte → message d'erreur (B4 corrigé). Un bloc sans distance ni durée bloque l'enregistrement avec un message (B6 corrigé).
+- Formulaire : puces de sport, blocs prédéfinis (fractionné court/long, 30/30, côtes, 10 × 50 m, sortie 100 km, sortie 3 h…), distances rapides ; chaque sport garde sa liste pendant l'édition.
+
+### 6.4 Cortex (graphe de connaissances 3D)
+- Vue `brain` (affichée « Cortex » partout ; anciennement « Second cerveau »). Réseau 3D à forces sur canvas : fiches (notes, tâches, objectifs, événements) et catégories reliées ; modes graphe et liste ; création/édition de fiches et de catégories ; recherche, urgence, liens.
+- Disposition compacte (`bnBuild`, `bnStep`, constante `RP`) : longueur des liens par branche (feuille→catégorie `38+9√n`, catégorie→catégorie `100+24(√n1+√n2)`), rayon `bs` par catégorie pour éviter les chevauchements, répulsion à 3 niveaux (`RP` = catégorie/catégorie 230, catégorie/feuille 45, feuille/feuille 12), gravité z `.02` pour aplatir le réseau. Les feuilles sont visibles dès le cadrage global tant qu'il y a ≤ 260 éléments (`leafAll`), au-delà elles apparaissent au zoom 1,15 ; étiquettes à partir du zoom 1,9. Testé avec 12, 60 et 160 fiches.
+- Plein écran (`bn-full`) : masque `#amb`, `.planet`, `.foil`, `#fxc` ; la barre latérale devient noire ; en zoom profond (`bn-deep`, hors survol du bord gauche) la scène passe à `left:0` et **tout l'écran est noir**, barre gauche comprise.
+
+### 6.5 Finances, Habitudes, Projets, Objectifs, Calendrier, Notes
+- **Finances** (`viewFinance`, `finTab` budget | pat) : revenu, catégories de budget (donut), portefeuilles, extras, planification du mois suivant (`finMonth`).
+- **Habitudes** : fréquence, quantité, séries, carte de chaleur ; lien possible avec le sport. **Tâches** : sous-tâches, importance.
+- **Projets** : modèles, assistant guidé, mode solo, suggestions. **Objectifs** : valeur de départ/actuelle/cible, historique, priorité. **Calendrier** : événements, séances. **Notes** : liste, lien vers le Cortex.
+
+### 6.6 Thèmes et effets
+`THEMES` : noir, ivoire, minuit, émeraude, bordeaux, marbre (shaders WebGL), verre (liquide), aurore. Options : arc lumineux de l'accueil, fonds animés, « verre liquide » transversal avec curseur d'intensité, curseurs (auto, comète, traîne, étoiles, rideau). `curTheme()`, `applyTheme()`, variables CSS (`--bg`, `--card`, `--txt`, …). Un utilisateur sans le palier du thème est ramené à Noir (`enforcePlan`).
+
+### 6.7 Météo
+Open-Meteo + géocodage via `fetch` (ville par défaut Nice) ; position, ville ou saisie manuelle (`weatherForm`) ; repli propre si le réseau échoue. Le service worker ne met jamais ces requêtes en cache.
+
+## 7. PWA et service worker
+- `manifest.webmanifest` : `start_url` et `scope` relatifs (indispensable sous `/Atlas/`), icônes 192/512/maskable. Balises Apple (`apple-mobile-web-app-*`, `apple-touch-icon`) dans `index.html`. Enregistrement du service worker uniquement en http(s), au chargement.
+- `sw.js` : cache nommé `VERSION`. **`index.html` et la navigation : réseau d'abord**, cache en secours hors-ligne ; autres fichiers (icônes, polices) : cache d'abord. **Contourne le cache** pour `open-meteo`, `bigdatacloud` et `supabase` (regex sur le nom d'hôte) : indispensable pour que la synchro lise toujours des données fraîches. Les requêtes non-GET ne sont pas interceptées.
+- À chaque changement de `index.html`, incrémenter `VERSION`.
+
+## 8. Synchronisation entre appareils (Supabase)
+### 8.1 Pourquoi
+GitHub Pages ne sert que des fichiers statiques : sans serveur, chaque navigateur a ses propres données. Supabase fournit comptes (e-mail + mot de passe) et base Postgres, appelés directement en REST depuis l'app (aucune bibliothèque).
+
+### 8.2 Configuration serveur (déjà faite ; à refaire seulement pour un nouveau projet)
+SQL à exécuter dans l'éditeur SQL de Supabase :
+```sql
+create table if not exists public.atlas_state (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null,
+  updated_at bigint not null
+);
+alter table public.atlas_state enable row level security;
+create policy "lire ses donnees" on public.atlas_state for select to authenticated using (auth.uid() = user_id);
+create policy "creer ses donnees" on public.atlas_state for insert to authenticated with check (auth.uid() = user_id);
+create policy "modifier ses donnees" on public.atlas_state for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant usage on schema public to authenticated;
+grant select, insert, update on public.atlas_state to authenticated;
+```
+- **Les `grant` sont indispensables** : sans eux, l'erreur est « permission denied for table atlas_state » même avec les règles RLS. Les règles RLS limitent chaque compte à sa propre ligne.
+- Réglages Supabase constatés : la confirmation par e-mail est **active** (l'interrupteur « Confirm email » n'est pas visible dans le tableau de bord de l'utilisateur) : à la création d'un compte, il faut cliquer sur le lien reçu par e-mail avant de pouvoir se connecter. La « Site URL » (Authentication > URL Configuration) doit valoir l'adresse du site ; l'utilisateur n'a pas confirmé l'avoir réglée. Mot de passe : 6 caractères minimum.
+- L'utilisateur a supprimé la clé secrète (`sb_secret_…`) qu'il avait collée par erreur dans une conversation. **Ne jamais utiliser ni redemander de clé secrète.**
+
+### 8.3 Code (section « synchronisation entre appareils »)
+- Constantes `SB_URL`, `SB_KEY` (clé **publishable** `sb_publishable_…`, publique par conception) ; vide = panneau masqué (`sbOn()`).
+- Session `SB.sess = {at, rt, exp, email, uid, base}` dans `localStorage` `atlas.sb` ; `base` = `updated_at` de la dernière version synchronisée avec le serveur.
+- Fonctions : `sbAuth` (inscription `signup`, connexion `token?grant_type=password`, rafraîchissement), `sbToken` (rafraîchit si < 60 s ; si le rafraîchissement échoue pour cause d'invalidité, déconnecte et prévient), `sbRest` (requêtes REST avec `cache:'no-store'`), `sbPull`, `sbPush`, `sbSchedule`, `sbApply`, `sbSync`, `sbChoose`, `sbLogin`, `syncPanel`/`syncWire` (interface dans Paramètres), `sbErr` (messages d'erreur en français).
+- Ligne unique par compte : `atlas_state(user_id, data = S entier, updated_at = S.updatedAt)`, écriture par `POST …?on_conflict=user_id` avec `Prefer: resolution=merge-duplicates`.
+
+### 8.4 Règles de synchronisation
+- **Envoi** : chaque `save()` appelle `sbSchedule()` (envoi différé de 2,5 s, ignoré pendant 2 s après une réception pour éviter les envois parasites).
+- **Avant d'envoyer** (`sbPush`) : relire le serveur ; si `updated_at` du serveur > `base` (un autre appareil a écrit), on **reprend ses données** au lieu de les écraser (sauf en cours de saisie/édition : on garde `dirty` et on réessaie).
+- **Réception** (`sbSync`) : au démarrage (1,5 s), au retour sur l'onglet (`visibilitychange`), au `focus`, au retour réseau (`online`), et à la demande (« Synchroniser maintenant »), avec un minimum de 8 s entre deux synchros. Si le serveur est plus récent que `base` et qu'on n'est pas en train d'éditer, on applique (`sbApply` → `migrate()`, thème, navigation, rendu).
+- **Première connexion** : si le compte n'a aucune donnée, on envoie celles de l'appareil ; si identiques, rien ; sinon fenêtre de choix « Utiliser les données du compte » / « Garder les données de cet appareil » (le second écrase le serveur).
+- **Limite assumée** : « dernier écrivain gagne ». Deux appareils modifiés hors ligne en même temps : la version synchronisée en second remplace l'autre côté serveur/au prochain pull, sans fusion fine.
+- **Hors ligne** : l'app marche avec `localStorage` ; les envois reprennent au retour réseau.
+
+### 8.5 Pièges rencontrés
+- Un `<input minlength=6>` empêche l'envoi du formulaire avant tout appel réseau (le test doit utiliser un mot de passe de ≥ 6 caractères).
+- Le service worker mettait en cache les GET vers le serveur de test : l'hôte du faux serveur doit contenir « supabase » (`supabase.localhost`).
+- Un `save()` incident (rendu d'une vue) après réception ne doit pas repartir en envoi : d'où le délai de silence `SB.mute`.
+
+### 8.6 Export / import (secours)
+Paramètres > Données : **Exporter une sauvegarde** (fichier `atlas-AAAA-MM-JJ.json` = `S`), **Importer une sauvegarde** (valide la présence de `events[]` et `layout[]`, demande confirmation, remplace `S`, `migrate()`), « Afficher mes données (JSON) », « Tout réinitialiser ». Utile aussi avant tout changement d'adresse du site.
+
+## 9. Accès administrateur
+- Constante `ADMIN_EMAIL = 'julien.cln.2006@gmail.com'`. `detectAdmin()` : administrateur si `SB.sess.email` (insensible à la casse) vaut `ADMIN_EMAIL`, ou si l'app tourne dans l'ancien artefact Claude et que `claude.use('user').isOwner()` est vrai. Recalculé à la connexion, à la déconnexion et à l'expiration de session. Un non-administrateur voit `S.preview` remis à zéro.
+- Avant le 2026-11-29, `detectAdmin` valait `true` par défaut : **tout visiteur du site était administrateur** (corrigé).
+- **Limite** : contrôle côté application seulement, contournable par un utilisateur technique (le code est public et `S.plan` est local). Pour des fonctions réellement sensibles (Bureau d'agents IA, paiements), il faudra un contrôle côté serveur : rôle stocké en base, règles RLS, fonctions serveur (§13).
+
+## 10. Contraintes de l'environnement de Claude
+- Shell : réseau limité à une liste blanche (GitHub, registres de paquets) ; `WebFetch` ne peut pas ouvrir le site publié ni le tableau de bord Supabase ; Playwright + `/usr/bin/google-chrome` (`--no-sandbox`) disponible. Les installations de paquets peuvent être refusées selon les réglages du compte.
+- Scripts de test temporaires dans `/tmp` : non conservés → utiliser `tests/` du dépôt.
+- Ne pas saisir d'identifiants, de moyens de paiement ni de clés à la place de l'utilisateur ; ne pas créer de comptes pour lui.
+
+## 11. Sécurité et confidentialité
+- Dépôt **public** : tout le code, cette fiche, l'e-mail administrateur, l'URL du projet Supabase et la clé publishable sont lisibles par tous. C'est acceptable parce que la clé publishable est faite pour être publique et que la table est protégée par RLS ; mais **aucune donnée personnelle, aucun secret** ne doit entrer dans le dépôt. Un dépôt privé avec Pages exige un abonnement GitHub payant.
+- Les données de l'utilisateur (notes, finances, objectifs…) sont dans son navigateur et dans sa ligne `atlas_state` (lisible par lui seul via RLS ; l'administrateur du projet Supabase peut évidemment les voir dans le tableau de bord).
+- Mots de passe : jamais stockés par l'app (Supabase les gère) ; case « Afficher le mot de passe » dans le formulaire.
+- RGPD / mentions légales / CGV : **non rédigés** ; nécessaires avant toute ouverture à d'autres utilisateurs ou tout paiement (§13).
+
+## 12. Tests (`tests/`)
+- `python3 tests/test_atlas.py` (Playwright + Chrome ; variable `CHROME` si le chemin diffère) : ouverture des 11 vues sans erreur JS ; blocs des 8 onglets non coupés et sans chevauchement après passage en mode modification ; B1 (25 notes), B3, B4, B5, B6 ; administrateur (visiteur, autre compte, compte admin, déconnexion) ; export ; navigation (aucun chevauchement, 2 cadenas) ; synchronisation entre deux « appareils » avec un faux Supabase (`mock_supabase.py` : création de compte, mauvais mot de passe, choix des données, réception d'une modification).
+- Non couvert : rendu sur vrai téléphone, geste d'appui long à la main, Cortex avec de vraies données, vraie synchro Supabase, installation PWA, WebGL des thèmes.
+- Toute correction de bug doit s'accompagner d'un test dans ce fichier.
+
+## 13. Bugs connus, décisions en attente, projets
+### 13.1 Bugs et limites
+| N° | Statut | Détail |
+|---|---|---|
+| B1 | corrigé 2026-11-29 | blocs figés qui grossissent |
+| B2 | partiel | Finances a une disposition par sous-onglet ; le décalage lors de la suppression d'un élément au milieu d'une liste reste possible (clé par position) |
+| B3 | corrigé | boutons d'en-tête en mode blocs |
+| B4 | corrigé | validation des allures |
+| B5 | corrigé | autre cardio sans distance inventée |
+| B6 | corrigé | bloc sans valeur → message |
+| B7 | atténué | fin de séance plafonnée à 23:59, avertissement affiché ; passage de minuit non géré dans le modèle |
+| B8 | ouvert (info) | Cortex > 260 éléments : feuilles visibles seulement au zoom ; avec ~300 fiches sans catégorie, des traits partent hors écran |
+| B9 | par conception | écran ≤ 760 px : blocs non déplaçables |
+| B10 | dépend de la plateforme | météo en ligne, géolocalisation selon les autorisations |
+| B11 | limite connue | synchro « dernier écrivain gagne » (§8.4) |
+| B12 | limite connue | contrôle administrateur côté client uniquement (§9) |
+
+### 13.2 Décisions et sujets mis de côté par l'utilisateur
+- **Nom de domaine** : l'utilisateur veut une adresse plus « vraie » (genre `atlas.com`) à la place de `jujucln51-jpg.github.io/Atlas/`. Mis de côté (« on verra plus tard »). Faits établis : le nom « Atlas » est très utilisé par d'autres produits de productivité (apps de tâches/habitudes/calendrier, projets « Atlas OS »), donc `atlas.com` et variantes courtes sont improbables ; pistes : `atlas-julien.app`, `monatlas.fr`, `atlas-perso.app`, ou un autre nom plus distinctif ; prix indicatif 8–20 €/an. Disponibilité à vérifier chez un vendeur de domaines (impossible depuis l'environnement de Claude). Conséquences d'un changement : fichier `CNAME` dans le dépôt, DNS chez le vendeur, réglage Pages, Site URL de Supabase, **réinstallation des apps** et données locales perdues sur l'appareil (synchro/export avant).
+- **Nom du produit** : vérifier les marques (INPI, EUIPO) avant une exploitation commerciale ; envisager un nom plus distinctif.
+- **Paiements réels** : l'utilisateur n'a pas de statut d'entrepreneur ni de structure légale ; mis de côté. Plan technique si repris : Stripe Checkout (abonnements Plus/Atlas, mode test d'abord), fonction serveur Supabase recevant le webhook et inscrivant le plan dans une table protégée, l'app lisant le plan depuis le serveur (supprimer le contrôle local `S.plan`), portail client Stripe ; côté utilisateur : compte Stripe, statut légal (ex. micro-entreprise), TVA, CGV, mentions légales, RGPD, droit de rétractation. Commission Stripe de l'ordre de 1,5 % + quelques centimes pour les cartes européennes (à revérifier).
+- **Prochaine fonctionnalité demandée : garde-robe** — l'utilisateur enregistre ses vêtements ; une IA l'aide à choisir sa tenue selon la météo (objectif : un bon look). Points de conception à trancher : (a) données `S.wardrobe[]` (vêtement, catégorie, couleurs, chaleur/imperméabilité, photo facultative) synchronisées comme le reste ; (b) la météo existe déjà (`S.weather`, `fc` sur 3 jours) ; (c) un moteur de règles local (température, pluie, combinaison couleurs/catégories) est gratuit et hors-ligne ; (d) une vraie IA exige un appel à une API de modèle depuis une fonction serveur (clé secrète côté serveur, jamais dans le code public) avec un coût par usage et une limite par compte ; (e) les photos demandent un stockage (Supabase Storage) et un soin RGPD. Recommandation : commencer par le moteur de règles + saisie des vêtements, puis ajouter l'IA côté serveur.
+- Objectif de l'utilisateur à 6 mois : rendre ATLAS fonctionnel, rentable et autonome.
+
+## 14. Leçons et pièges (à ne pas refaire)
+- Les `confirm()` natifs ne fonctionnent pas dans l'artefact : `askDel`.
+- Dans le Cortex, la loi de répulsion est `base/d` (pas `1/d²`) : des constantes trop fortes donnent des réseaux immenses ; toujours retester avec 12, 60 et 160 fiches.
+- Après un glisser en mode blocs, le `click` suivant ferme le mode : le drapeau `bLast` (horodatage) l'évite.
+- Dans `modal`, le premier `.mdl` de la page peut être un formulaire du profil : cibler `.ov .mdl` dans les tests.
+- L'API GitHub Pages est bloquée par le proxy de l'environnement (403) : c'est l'utilisateur qui l'active.
+- Une clé secrète a été collée dans une conversation : refuser, demander la clé publishable, conseiller de supprimer l'ancienne.
+- Le panneau de synchro est masqué si `SB_URL`/`SB_KEY` sont vides.
+- Le service worker peut servir une ancienne version : toujours incrémenter `VERSION`.
+- L'interface de Supabase change : décrire les étapes par leurs libellés, demander une capture en cas de doute.
+
+## 15. Journal des changements
+| Date | Version / commit | Changement |
+|---|---|---|
+| 2026-11-28 | artefact `1795887015-87b8` | Republication de l'original, `confirm()` remplacés par `askDel`, capacités `db` et `user` déclarées. |
 | 2026-11-28 | `1795888649-d6d0` | « Second cerveau » → « Cortex » ; écran entièrement noir au zoom dans le Cortex, côté gauche compris. |
-| 2026-11-28 | `1795890216-84cb` | Blocs déplaçables/redimensionnables dans les onglets (appui long), comme l'accueil. |
-| 2026-11-28 | `1795891019-7367` | Programmes détaillés : choix du sport (course, natation, vélo, marche, cardio) avec blocs adaptés, durée et distance estimées. |
-| 2026-11-28 | `1795891698-f24c` | Cortex : branches compactes qui grandissent avec leur contenu, vue d'ensemble complète sans zoomer. |
-- 2026-11-29 : synchronisation Supabase ; export/import JSON ; option « Afficher le mot de passe » ; correction de B1 à B7 (voir §6).
-- 2026-11-29 : administrateur = uniquement le compte `ADMIN_EMAIL` (julien.cln.2006@gmail.com) connecté via la synchronisation, ou propriétaire de l'artefact Claude ; avant, `detectAdmin` mettait `a=true` par défaut, donc tout visiteur du site était administrateur. Contrôle côté application seulement (n'est pas une sécurité serveur).
-- 2026-11-29 : barre de navigation (plan Gratuit) : les espaces verrouillés ne s'empilent plus en 3 icônes superposées ; un cadenas par groupe (Plus, Atlas) avec pastille du nombre d'espaces et étiquette du plan (masquée sur téléphone) ; le clic ouvre toujours le menu radial. Sur téléphone, les icônes se partagent la largeur (plus d'icônes coupées).
-- 2026-11-29 : étiquettes PLUS / ATLAS plus grandes et en gras sous chaque cadenas, aussi sur téléphone.
-- 2026-11-29 : vérification avant extinction du Mac : site en ligne, `sw.js` en `atlas-v10` (identique au dépôt), manifest et service worker déclarés, syntaxe JS valide. Ajout de la section 8 (collaboration Claude / ChatGPT, projet « Atlas »).
+| 2026-11-28 | `1795890216-84cb` | Blocs déplaçables/redimensionnables dans les autres onglets (appui long). |
+| 2026-11-28 | `1795891019-7367` | Programmes détaillés multi-sports (course, natation, vélo, marche, cardio). |
+| 2026-11-28 | `1795891698-f24c` | Cortex compact : branches qui grandissent avec leur contenu. Audit des bugs B1–B10. |
+| 2026-11-28 | `3a47e2f` | Migration GitHub Pages + PWA : dépôt `Atlas`, manifeste, service worker, icônes. |
+| 2026-11-28 | `c01a466` | Export / import de sauvegarde (Paramètres > Données). |
+| 2026-11-29 | `95a7326`, `6fb7fcb` | Synchronisation Supabase (code puis activation avec l'URL et la clé publishable). |
+| 2026-11-29 | `9563c12` | Case « Afficher le mot de passe ». |
+| 2026-11-29 | `f0d2537` | Corrections B1 à B7 (blocs, allures, autre cardio, minuit, Finances par onglet). |
+| 2026-11-29 | `65d0776` | Accès administrateur réservé à `julien.cln.2006@gmail.com` (avant : tout visiteur était administrateur). |
+| 2026-11-29 | `745927a`, `0d6137b` | Barre de navigation : un cadenas par groupe verrouillé avec étiquette PLUS / ATLAS (fin des icônes superposées), icônes visibles sur téléphone. |
+| 2026-11-29 | `18e2f30` | Fiche : collaboration Claude/ChatGPT, vérification du site (`sw.js` en `atlas-v10`). |
+| 2026-11-29 | (ce commit) | Fiche réécrite en version détaillée ; ajout de `tests/` (25 contrôles) ; décisions mises de côté consignées (§13). |
+
+## 16. Collaboration Claude / ChatGPT (projet « Atlas »)
+- Claude est l'**IA principale** d'ATLAS : il réalise toutes les tâches, y compris celles qui reviendraient normalement à ChatGPT (idées, visuels décrits, deuxième avis), si la situation l'exige. ChatGPT complète (brainstorming, relecture, idées visuelles) mais ne remplace pas Claude. À ce jour, seul Claude a un accès en écriture au dépôt (via la session connectée à GitHub) ; tout changement proposé par ChatGPT est repris par Claude dans le dépôt, avec test et entrée au Journal.
+- Les deux IA partagent le fichier de contexte `CONTEXTE.md` (hors dépôt) et cette fiche de conception, ajoutés au projet « Atlas » de chaque outil. En cas de divergence, **le dépôt GitHub fait foi** pour le code et cette fiche pour l'état du projet.
+- Passation entre IA : objectif, contexte utile, ce qui est déjà fait, résultat attendu, contraintes, format de réponse. Relecture croisée : chercher d'abord ce qui est faux ou fragile.
+- Règle de désaccord : aucune IA ne s'aligne sur l'avis de l'utilisateur ni sur celui de l'autre ; elle donne l'avis qu'elle juge le meilleur, même contraire.
+- Pédagogie : expliquer ce qu'on fait et pourquoi, pour que l'utilisateur dépende de moins en moins de l'IA.
