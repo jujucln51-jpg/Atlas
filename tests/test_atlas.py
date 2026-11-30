@@ -59,6 +59,10 @@ with sync_playwright() as p:
     check('autre compte : pas administrateur', st() == [False, False])
     pg.evaluate("SB.sess={at:'x',rt:'y',exp:9e9,email:'Julien.CLN.2006@gmail.com',uid:'u'};detectAdmin('quiet')"); pg.wait_for_timeout(300)
     check('compte administrateur : accès Bureau', st() == [True, True])
+    pg.evaluate("go('office')"); pg.wait_for_timeout(300)
+    r = pg.evaluate("[document.querySelectorAll('#view .of-seat.on').length,OFFICE_AGENTS.length,document.querySelectorAll('#view .of-seat:not(.on)').length,document.querySelectorAll('#view .of-cat').length]")
+    check('Bureau : chaque agent assis à son poste, un poste libre, plus de catalogue à part', r[0] == r[1] and r[1] > 0 and r[2] == 1 and r[3] == 0, r)
+    pg.screenshot(path='/tmp/bureau.png', full_page=True)
     pg.evaluate("SB.sess=null;detectAdmin('quiet')"); pg.wait_for_timeout(300)
     check('après déconnexion : plus administrateur', st() == [False, False])
     # 8. export / import

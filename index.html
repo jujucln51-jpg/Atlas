@@ -441,16 +441,16 @@ main:before,main:after{content:none;position:fixed;pointer-events:none}
 /* ---- Bureau ---- */
 .of-desk{position:relative;padding:30px;border-radius:30px;border:1px solid var(--line);background:linear-gradient(160deg,color-mix(in srgb,var(--champ) 9%,var(--card)),var(--card) 55%);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--txt) 10%,transparent),0 30px 70px rgba(0,0,0,.25)}
 .of-desk:before{content:"";position:absolute;left:30px;right:30px;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--champ),transparent);opacity:.7}
-.of-seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.of-seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(200px,calc((100% - 48px)/4)),1fr));gap:16px}
 .of-seat{min-height:176px;border-radius:22px;border:1px dashed color-mix(in srgb,var(--txt) 22%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px;color:var(--mut)}
 .of-seat i{width:46px;height:46px;border-radius:50%;border:1px dashed color-mix(in srgb,var(--champ) 60%,transparent);display:grid;place-items:center;color:var(--champ);font-style:normal;font-size:22px;font-weight:200}
 .of-seat b{font-weight:400;font-size:15px;color:var(--silver)}.of-seat span{font-size:13px;line-height:1.4;max-width:190px}
+.of-seat.on{justify-content:flex-start;border-style:solid;border-color:var(--line);background:var(--card);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.of-seat.on i{border-style:solid;background:color-mix(in srgb,var(--champ) 10%,transparent)}.of-seat.on i svg{width:22px;height:22px}
+.of-seat.on b{color:var(--txt)}
+.of-st{font-style:normal;font-size:11px;letter-spacing:.04em;padding:3px 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--champ) 45%,transparent);color:var(--champ);margin-top:4px}
+.of-seat.on .of-st:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--champ);opacity:.6;margin-right:6px;vertical-align:1px}
 .of-tag{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11px;letter-spacing:.04em;border:1px solid color-mix(in srgb,var(--champ) 50%,transparent);color:var(--champ)}
-.of-cat{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-top:14px}
-.of-ag{padding:20px;border-radius:22px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);display:flex;flex-direction:column;gap:10px}
-.of-ag .ic{width:38px;height:38px;color:var(--champ);display:grid;place-items:center}.of-ag .ic svg{width:26px;height:26px}
-.of-ag h4{font-weight:400;font-size:17px}.of-ag p{color:var(--mut);font-size:13.5px;line-height:1.5;flex:1}
-.of-ag .of-tag{align-self:flex-start}
 
 .nb{position:relative}.nb .lkb{position:absolute;right:5px;top:5px;width:14px;height:14px;display:grid;place-items:center;color:var(--champ);font-style:normal}.nb .lkb svg{width:11px;height:11px}
 .nb.lk{opacity:.6}
@@ -1455,11 +1455,12 @@ const OFFICE_AGENTS=[
  {n:'Rédacteur',icon:'note',d:'Rédige tes messages, comptes rendus et documents à ta place.'}
 ];
 function viewOffice(el){
+  /* chaque agent occupe directement son poste ; le dernier poste reste libre pour l'agent sur mesure */
+  const seat=a=>'<div class="of-seat on"><i>'+ic(a.icon)+'</i><b>'+esc(a.n)+'</b><span>'+esc(a.d)+'</span><em class="of-st">En veille · V3</em></div>';
   el.innerHTML='<div class="vh"><div><h2>Bureau</h2><p>Ton équipe d’agents IA travaille ici.</p></div><span class="of-tag">Disponible en version 3</span></div>'
-   +'<div class="of-desk"><div class="of-seats">'+[1,2,3].map(i=>'<div class="of-seat"><i>+</i><b>Poste libre</b><span>'+(i===1?'Ton premier agent s’installera ici.':'Un agent pourra occuper ce poste.')+'</span></div>').join('')+'</div></div>'
-   +'<div class="sec" style="margin:34px 0 4px">Agents que tu pourras recruter</div>'
-   +'<div class="of-cat">'+OFFICE_AGENTS.map(a=>'<div class="of-ag"><div class="ic">'+ic(a.icon)+'</div><h4>'+esc(a.n)+'</h4><p>'+esc(a.d)+'</p><span class="of-tag">V3</span></div>').join('')
-   +'<div class="of-ag"><div class="ic">'+ic('sparkle')+'</div><h4>Agent sur mesure</h4><p>Décris la mission, ATLAS crée l’agent qui la remplit.</p><span class="of-tag">V3</span></div></div>';
+   +'<div class="of-desk"><div class="of-seats">'+OFFICE_AGENTS.map(seat).join('')
+   +'<div class="of-seat"><i>+</i><b>Poste libre</b><span>Agent sur mesure : décris la mission, ATLAS crée l’agent qui s’installera ici.</span><em class="of-st">V3</em></div>'
+   +'</div></div>';
 }
 /* ---------- Cortex ---------- */
 let bnCat='all',bnQ='',bnTag='',bnSel=null,bnEdit=false;

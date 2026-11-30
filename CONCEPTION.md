@@ -1,6 +1,6 @@
 # ATLAS : fiche de conception (version détaillée)
 
-> Document de référence **à relire en début de toute tâche** sur ATLAS et **à mettre à jour après chaque changement** (§15 Journal + les sections touchées). Il est écrit pour qu'une IA (Claude, ChatGPT) ou une personne qui reprend le projet sans historique puisse travailler sans rien casser. Dernière mise à jour complète : 2026-11-29 (site en version service worker `atlas-v11`).
+> Document de référence **à relire en début de toute tâche** sur ATLAS et **à mettre à jour après chaque changement** (§15 Journal + les sections touchées). Il est écrit pour qu'une IA (Claude, ChatGPT) ou une personne qui reprend le projet sans historique puisse travailler sans rien casser. Dernière mise à jour complète : 2026-11-29 (site en version service worker `atlas-v12`).
 > Ce fichier est dans un dépôt **public** : n'y mettre aucune donnée personnelle ni secret (voir §11). Le contexte personnel de l'utilisateur est dans un fichier séparé, `CONTEXTE.md`, qui n'est pas dans ce dépôt.
 
 ## 0. Lecture rapide (checklist de reprise)
@@ -18,7 +18,7 @@
 - **Synchronisation** : active entre téléphone et Mac via Supabase (§8), avec export/import JSON en secours (§8.6).
 - **Administrateur** : uniquement le compte `julien.cln.2006@gmail.com` connecté dans Paramètres > Synchronisation (§9).
 - **Ancien artefact Claude** (privé, abandonné comme source) : slug `1c7a51c6-03c0-46c8-a7c3-3b15eede2dae`, URL `https://claude.ai/artifact/4WxiLENZrhcL86MEqgnG9B`, dernière version publiée `1795891698-f24c`, capacités `db` et `user`. Il n'est plus mis à jour (il ne contient ni PWA, ni synchro Supabase, ni les corrections B1–B7, ni la barre de navigation actuelle). Ne pas le republier sans demande explicite ; le fichier original de l'utilisateur (avant toute reprise) était `ATLAS___Personal_Operating_System.html`, joint à la conversation initiale.
-- **Dernier état de test connu** : `python3 tests/test_atlas.py` → 32 contrôles, 0 échec (2026-11-29).
+- **Dernier état de test connu** : `python3 tests/test_atlas.py` → 33 contrôles, 0 échec (2026-12-01).
 
 ## 2. Où vit quoi
 | Élément | Emplacement | Remarque |
@@ -76,7 +76,7 @@ Activer/changer GitHub Pages, créer ou régler les comptes (Supabase, Stripe, v
 - `effPlan()` = `S.preview || 'admin'` pour l'administrateur, sinon `S.plan || 'free'`. `canUse(palier)` compare via `PLAN_RANK` (free 0, plus 1, atlas 2, admin 3). Un visiteur est en plan **free** : les espaces plus/atlas sont verrouillés.
 - **Paiements : maquette seulement.** Les plans Plus (6,99 €/mois) et Atlas (10,99 €/mois) sont affichés (`PLANS`), mais aucun paiement réel n'existe : `S.plan` est modifiable côté client. Voir §13 pour la suite.
 - **Barre de navigation** (`renderNav`) : colonne à gauche sur ordinateur, barre en bas sur écran ≤ 760 px. Espaces accessibles : un bouton chacun. Espaces verrouillés : **un seul cadenas par groupe de palier** (`lockedGroups()` → bouton `.lkst`), avec une pastille du nombre d'espaces et l'étiquette en gras PLUS / ATLAS ; le clic ouvre un menu en arc (`openRad`/`#rad`) listant les espaces du groupe. Sur téléphone, les icônes se partagent la largeur (`flex:1 1 0`, 30 à 46 px) ; l'étiquette reste visible. (Avant le 2026-11-29, les espaces verrouillés s'empilaient en 3 icônes superposées : retirées volontairement, ne pas les remettre.)
-- **Bureau** (`viewOffice`) : maquette « V3 » réservée à l'administrateur.
+- **Bureau** (`viewOffice`) : maquette « V3 » réservée à l'administrateur. Depuis le 2026-12-01, **chaque agent de `OFFICE_AGENTS` est assis directement à son poste** (`.of-seat.on` : icône, nom, mission, pastille « En veille · V3 ») ; un dernier poste reste libre (pointillés) pour l'« agent sur mesure ». Il n'y a plus de catalogue séparé « Agents que tu pourras recruter » (classes `.of-cat`/`.of-ag` supprimées) : ne pas le remettre. Grille de 4 postes par ligne sur ordinateur. Ajouter un agent = ajouter une entrée à `OFFICE_AGENTS`, il prend automatiquement un poste.
 
 ## 6. Modules fonctionnels
 ### 6.1 Accueil (dashboard)
@@ -189,7 +189,7 @@ Paramètres > Données : **Exporter une sauvegarde** (fichier `atlas-AAAA-MM-JJ.
 - RGPD / mentions légales / CGV : **non rédigés** ; nécessaires avant toute ouverture à d'autres utilisateurs ou tout paiement (§13).
 
 ## 12. Tests (`tests/`)
-- `python3 tests/test_atlas.py` (Playwright + Chrome ; variable `CHROME` si le chemin diffère) : ouverture des 11 vues sans erreur JS ; blocs des 8 onglets non coupés et sans chevauchement après passage en mode modification ; B1 (25 notes), B3, B4, B5, B6 ; administrateur (visiteur, autre compte, compte admin, déconnexion) ; export ; navigation (aucun chevauchement, 2 cadenas) ; synchronisation entre deux « appareils » avec un faux Supabase (`mock_supabase.py` : création de compte, mauvais mot de passe, choix des données, réception d'une modification).
+- `python3 tests/test_atlas.py` (Playwright + Chrome ; variable `CHROME` si le chemin diffère) : ouverture des 11 vues sans erreur JS ; blocs des 8 onglets non coupés et sans chevauchement après passage en mode modification ; B1 (25 notes), B3, B4, B5, B6 ; administrateur (visiteur, autre compte, compte admin, déconnexion) ; Bureau (chaque agent à son poste, un poste libre, pas de catalogue séparé) ; export ; navigation (aucun chevauchement, 2 cadenas) ; synchronisation entre deux « appareils » avec un faux Supabase (`mock_supabase.py` : création de compte, mauvais mot de passe, choix des données, réception d'une modification).
 - Non couvert : rendu sur vrai téléphone, geste d'appui long à la main, Cortex avec de vraies données, vraie synchro Supabase, installation PWA, WebGL des thèmes.
 - Toute correction de bug doit s'accompagner d'un test dans ce fichier.
 
@@ -247,6 +247,7 @@ Paramètres > Données : **Exporter une sauvegarde** (fichier `atlas-AAAA-MM-JJ.
 | 2026-11-29 | `b30dc89` | **Maintien de connexion** : case « Rester connecté », rafraîchissement unique du jeton, session conservée en cas de panne, `base` préservée ; 7 contrôles ajoutés (32 au total) ; service worker `atlas-v11`. |
 | 2026-11-29 | `4befb53` | Fiche réécrite en version détaillée ; ajout de `tests/` (25 contrôles, 32 depuis le maintien de connexion) ; décisions mises de côté consignées (§13). |
 | 2026-11-29 | `5f73a9c` | Règle : ChatGPT demande confirmation avant toute action GitHub. |
+| 2026-12-01 | (ce commit) | **Bureau** : les agents sont installés directement dans les postes (6 postes occupés + 1 poste libre « sur mesure »), suppression du catalogue séparé ; 1 contrôle ajouté (33) ; service worker `atlas-v12`. |
 
 ## 16. Collaboration Claude / ChatGPT (projet « Atlas »)
 - Claude est l'**IA principale** d'ATLAS : il réalise toutes les tâches, y compris celles qui reviendraient normalement à ChatGPT (idées, visuels décrits, deuxième avis), si la situation l'exige. ChatGPT complète (brainstorming, relecture, idées visuelles) mais ne remplace pas Claude. À ce jour, seul Claude a un accès en écriture au dépôt (via la session connectée à GitHub) ; tout changement proposé par ChatGPT est repris par Claude dans le dépôt, avec test et entrée au Journal. **ChatGPT doit demander la confirmation explicite de l'utilisateur avant toute action sur GitHub**, ne touche jamais directement `main` (pull requests ou lecture seule), et toute idée est d'abord soumise à Claude pour validation et avis critique.
