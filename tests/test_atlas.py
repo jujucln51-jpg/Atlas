@@ -52,6 +52,21 @@ with sync_playwright() as p:
     pg.evaluate("go('habits')"); pg.wait_for_timeout(200); pg.evaluate("bSetEdit(true)"); pg.wait_for_timeout(200)
     pg.click('#view .vh button'); pg.wait_for_timeout(300)
     check('B3 : « Nouvelle habitude » ouvre le formulaire en mode blocs', pg.query_selector('.ov') is not None and pg.evaluate("bedit")); pg.evaluate("document.querySelector('.ov')&&document.querySelector('.ov').remove();bSetEdit(false)")
+    # 6b. tâches facultatives dans un projet : hors avancement, cochables, saisie rapide
+    pg.evaluate("S.plan='plus'"); pg.evaluate("S.projects.push({id:'pjT',name:'Projet test',goal:'',due:'',color:'#c9a96e',mode:'solo',status:'run',phases:[],miles:[]});projSel='pjT';go('projects')"); pg.wait_for_timeout(300)
+    for t, o in [('A', False), ('B', False), ('C', True)]:
+        pg.fill('#pq input[name=t]', t)
+        if o: pg.check('#pq input[name=op]')
+        pg.evaluate("document.querySelector('#pq').requestSubmit()"); pg.wait_for_timeout(150)
+    pg.evaluate("toggleTask(S.tasks.find(t=>t.title==='A'&&t.project==='pjT').id);toggleTask(S.tasks.find(t=>t.title==='C').id)")
+    r = pg.evaluate("[pjPct(pjOf('pjT')),S.tasks.find(t=>t.title==='C').opt,S.tasks.find(t=>t.title==='A'&&t.project==='pjT').opt,pjCount('pjT')]")
+    check('projet : tâche facultative hors avancement (50 %, compteur à part)', r[0] == 0.5 and r[1] is True and r[2] is False and '1 / 1 facultative' in r[3], r)
+    pg.evaluate("S.tasks.filter(t=>t.project==='pjT'&&!t.opt).forEach(t=>t.opt=true)")
+    check('projet : seulement des facultatives → elles comptent', abs(pg.evaluate("pjPct(pjOf('pjT'))") - 2/3) < 1e-9)
+    pg.evaluate("S.tasks.find(t=>t.title==='B'&&t.project==='pjT').opt=false;go('projects')"); pg.wait_for_timeout(300)
+    pg.screenshot(path='/tmp/projet.png')
+    check('projet : badge « Facultative » affiché, facultatives après les obligatoires', pg.evaluate("[...document.querySelectorAll('#view .pjt')].map(e=>e.classList.contains('opt')).join()") == 'false,true,true')
+    pg.evaluate("S.tasks=S.tasks.filter(t=>t.project!=='pjT');S.projects=S.projects.filter(p=>p.id!=='pjT');projSel=null;S.plan='free';save()")
     # 7. administrateur
     st = lambda: pg.evaluate("[isAdmin,!!document.querySelector('#nav [data-n=office]')]")
     check('visiteur non connecté : pas administrateur', st() == [False, False])

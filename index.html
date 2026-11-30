@@ -589,7 +589,9 @@ body.bn-full.bn-deep:not(.bn-peek) #nav{opacity:0;pointer-events:none;transform:
 
 .lkbar{width:min(260px,70%);height:3px;border-radius:3px;background:var(--line);overflow:hidden;margin:2px auto 14px}.lkbar i{display:block;height:100%;width:0;background:var(--champ);animation:lkb linear forwards}@keyframes lkb{to{width:100%}}
 .flash{position:fixed;left:50%;bottom:34px;transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:200;padding:12px 20px;border-radius:999px;background:var(--side);border:1px solid var(--line);font-size:14px;transition:.3s}.flash.on{opacity:1;transform:translate(-50%,0)}
-.tkq{display:flex;gap:10px}.tkq input{flex:1;min-width:0}.tkq select{max-width:170px}
+.tkq{display:flex;gap:10px}#pq{flex-wrap:wrap;align-items:center}#pq input[name=t]{flex:1 1 220px}#pq select{flex:1 1 120px}.optk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut);white-space:nowrap;cursor:pointer}.optk input{width:16px;height:16px;flex:none;accent-color:var(--champ)}
+.pjt.opt span[data-e]{color:color-mix(in srgb,var(--txt) 72%,transparent)}.pjt.opt .ck{border-style:dashed}.pjt small.optb{font-size:11px;padding:1px 8px;border-radius:99px;border:1px dashed color-mix(in srgb,var(--txt) 30%,transparent);color:var(--mut)}
+.tkq input{flex:1;min-width:0}.tkq select{max-width:170px}
 .tkf{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:18px 0 6px}.tkf select{max-width:210px}
 .tkg{margin-top:16px;padding:18px 22px}.mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.mh b{font-weight:400;font-size:15px}
 .tkr{border-bottom:1px solid var(--line);padding:11px 0}.tkr:last-child{border-bottom:0}.tkh{display:flex;gap:13px;align-items:flex-start}.tkm{flex:1;min-width:0;cursor:pointer;display:flex;flex-direction:column;gap:5px}.tkm b{font-weight:400;font-size:15.5px}
@@ -3706,11 +3708,14 @@ function parseQuick(src){
   else if(/\s(?:chaque semaine|toutes les semaines)(?=\s)/i.test(t)){rep='weekly';t=t.replace(/\s(?:chaque semaine|toutes les semaines)(?=\s)/i,' ')}
   return{title:t.replace(/\s+/g,' ').trim()||src.trim(),due,imp,rep};
 }
-function newTask(o){const t=Object.assign({id:uid(),title:'',done:false,due:'',imp:0,text:'',est:0,project:'',phase:'',rep:'',subs:[]},o);S.tasks.push(t);return t}
+function newTask(o){const t=Object.assign({id:uid(),title:'',done:false,due:'',imp:0,text:'',est:0,project:'',phase:'',rep:'',opt:false,subs:[]},o);S.tasks.push(t);return t}
 function nextDue(t){const b=t.due?new Date(t.due+'T12:00'):new Date();if(t.rep==='monthly'){b.setMonth(b.getMonth()+1);return ymd(b)}return ymd(addDays(b,t.rep==='weekly'?7:1))}
 const pjOf=id=>S.projects.find(p=>p.id===id);
 const pjTasks=id=>S.tasks.filter(t=>t.project===id);
-function pjPct(p){const T=pjTasks(p.id);return T.length?T.filter(t=>t.done).length/T.length:0}
+/* tâches facultatives (t.opt) : visibles et cochables, mais hors du calcul d'avancement ; si le projet n'a que des facultatives, elles comptent */
+const pjReq=id=>{const T=pjTasks(id),r=T.filter(t=>!t.opt);return r.length?r:T};
+const pjCount=id=>{const R=pjReq(id),o=pjTasks(id).filter(t=>t.opt&&!R.includes(t));return R.filter(t=>t.done).length+' sur '+R.length+' tâche'+(R.length>1?'s':'')+(o.length?' · '+o.filter(t=>t.done).length+' / '+o.length+' facultative'+(o.length>1?'s':''):'')};
+function pjPct(p){const T=pjReq(p.id);return T.length?T.filter(t=>t.done).length/T.length:0}
 const dueTxt=t=>{if(!t.due)return'';const n=bnDays(t.due);return bnWhen(n)};
 function taskForm(t,preset){
   const n=!t;t=t||Object.assign({title:'',text:'',due:'',imp:0,est:0,project:'',rep:''},preset||{});
@@ -3721,8 +3726,9 @@ function taskForm(t,preset){
     {k:'imp',label:'Priorité',type:'select',value:t.imp||0,options:PRIO.map((x,i)=>[i,x])},
     {k:'est',label:'Durée estimée (minutes, facultatif)',type:'number',value:t.est||''},
     {k:'project',label:'Projet',type:'select',value:t.project||'',options:[['','Aucun']].concat(S.projects.map(x=>[x.id,x.name]))},
+    {k:'opt',label:'Dans le projet',type:'select',value:t.opt?'1':'0',options:[['0','Obligatoire'],['1','Facultative (ne compte pas dans l’avancement)']]},
     {k:'rep',label:'Répétition',type:'select',value:t.rep||'',options:[['','Aucune'],['daily','Tous les jours'],['weekly','Chaque semaine'],['monthly','Chaque mois']]}],
-    r=>{const o={title:r.title.trim(),text:r.text,due:r.due||'',imp:+r.imp||0,est:Math.max(0,Math.round(num(r.est))),project:r.project||'',rep:r.rep||''};
+    r=>{const o={title:r.title.trim(),text:r.text,due:r.due||'',imp:+r.imp||0,est:Math.max(0,Math.round(num(r.est))),project:r.project||'',rep:r.rep||'',opt:r.opt==='1'};
       if(n)newTask(o);else{if(o.project!==t.project)t.phase='';Object.assign(t,o)}save();go(view)},
     n?{ok:'Ajouter'}:{del:()=>{S.tasks=S.tasks.filter(x=>x!==t);save();go(view)}});
 }
@@ -3883,22 +3889,23 @@ function viewProjects(el){
    +(S.projects.length?'<div class="gg">'+S.projects.map(p=>{const T=pjTasks(p.id),pc=pjPct(p),nx=T.filter(t=>!t.done&&t.due).sort((a,b)=>a.due<b.due?-1:1)[0];
       return'<div class="panel gc pjc" data-p="'+p.id+'" style="--pc:'+p.color+'"><div style="display:flex;justify-content:space-between;align-items:center"><span class="tag" style="color:'+p.color+'">'+(p.mode==='guided'?'Accompagné':'Cavalier seul')+'</span><span class="hint">'+({run:'En cours',pause:'En pause',done:'Terminé'})[p.status]+'</span></div>'
        +'<h4>'+esc(p.name)+'</h4><div class="pc">'+Math.round(pc*100)+'%</div><div class="bar"><i style="width:'+pc*100+'%;background:'+p.color+'"></i></div>'
-       +'<div class="hint">'+T.filter(t=>t.done).length+' sur '+T.length+' tâches'+(nx?' · prochaine : '+esc(nx.title)+' ('+bnWhen(bnDays(nx.due))+')':'')+(p.due?' · échéance '+new Date(p.due+'T12:00').toLocaleDateString('fr-FR'):'')+'</div></div>'}).join('')+'</div>'
+       +'<div class="hint">'+pjCount(p.id)+(nx?' · prochaine : '+esc(nx.title)+' ('+bnWhen(bnDays(nx.due))+')':'')+(p.due?' · échéance '+new Date(p.due+'T12:00').toLocaleDateString('fr-FR'):'')+'</div></div>'}).join('')+'</div>'
     :'<div class="panel"><p class="empty">Aucun projet pour l’instant. Lance ton premier projet avec l’un des deux boutons.</p></div>');
   $('#pa').onclick=projWizard;$('#ps').onclick=soloForm;
   el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{projSel=b.dataset.p;viewProjects(el)});
 }
 function projDetail(el,p){
   const T=pjTasks(p.id),pc=pjPct(p),re=()=>viewProjects(el),sug=(p.mode==='guided'||p.ai)?suggestFor(p):[];
-  const rowT=t=>'<div class="pjt'+(t.done?' done':'')+'"><button class="ck'+(t.done?' on':'')+'" data-c="'+t.id+'" aria-label="Cocher">'+ic('check')+'</button><span data-e="'+t.id+'">'+esc(t.title)+(t.imp>0?' <small style="color:'+PCOL[t.imp]+'">● '+PRIO[t.imp]+'</small>':'')+(t.due?' <small'+(!t.done&&bnDays(t.due)<0?' class="u"':'')+'>'+bnWhen(bnDays(t.due))+'</small>':'')+'</span></div>';
-  const groups=p.phases.map(ph=>({ph,t:T.filter(t=>t.phase===ph.id)})).concat([{ph:null,t:T.filter(t=>!t.phase||!p.phases.some(x=>x.id===t.phase))}]);
+  const rowT=t=>'<div class="pjt'+(t.done?' done':'')+(t.opt?' opt':'')+'"><button class="ck'+(t.done?' on':'')+'" data-c="'+t.id+'" aria-label="Cocher">'+ic('check')+'</button><span data-e="'+t.id+'">'+esc(t.title)+(t.opt?' <small class="optb">Facultative</small>':'')+(t.imp>0?' <small style="color:'+PCOL[t.imp]+'">● '+PRIO[t.imp]+'</small>':'')+(t.due?' <small'+(!t.done&&bnDays(t.due)<0?' class="u"':'')+'>'+bnWhen(bnDays(t.due))+'</small>':'')+'</span></div>';
+  const byOpt=L=>L.filter(t=>!t.opt).concat(L.filter(t=>t.opt));
+  const groups=p.phases.map(ph=>({ph,t:byOpt(T.filter(t=>t.phase===ph.id))})).concat([{ph:null,t:byOpt(T.filter(t=>!t.phase||!p.phases.some(x=>x.id===t.phase)))}]);
   const HB=S.habits.filter(h=>h.project===p.id);
   el.innerHTML='<div class="vh"><div><button class="lnk" id="pb">← Projets</button><h2 style="margin-top:6px">'+esc(p.name)+'</h2><p>'+(p.goal?esc(p.goal):'Aucun objectif écrit pour l’instant.')+'</p></div><div class="seg"><select id="pst" aria-label="Statut"><option value="run">En cours</option><option value="pause">En pause</option><option value="done">Terminé</option></select><button class="btn ghost" id="pe">Modifier</button></div></div>'
    +'<div class="pjg"><div class="pjm">'
-   +'<div class="panel"><div class="pjp"><div class="pc" style="font-size:46px;font-weight:200">'+Math.round(pc*100)+'%</div><div style="flex:1"><div class="bar"><i style="width:'+pc*100+'%;background:'+p.color+'"></i></div><div class="hint" style="margin-top:8px">'+T.filter(t=>t.done).length+' sur '+T.length+' tâches'+(p.due?' · échéance '+new Date(p.due+'T12:00').toLocaleDateString('fr-FR')+' ('+bnWhen(bnDays(p.due))+')':'')+' · '+(p.mode==='guided'?'Accompagné':'Cavalier seul')+'</div></div></div></div>'
+   +'<div class="panel"><div class="pjp"><div class="pc" style="font-size:46px;font-weight:200">'+Math.round(pc*100)+'%</div><div style="flex:1"><div class="bar"><i style="width:'+pc*100+'%;background:'+p.color+'"></i></div><div class="hint" style="margin-top:8px">'+pjCount(p.id)+(p.due?' · échéance '+new Date(p.due+'T12:00').toLocaleDateString('fr-FR')+' ('+bnWhen(bnDays(p.due))+')':'')+' · '+(p.mode==='guided'?'Accompagné':'Cavalier seul')+'</div></div></div></div>'
    +'<div class="panel"><div class="mh"><b>Tâches</b><button class="lnk" id="pph">+ Phase</button></div>'
    +groups.filter(g=>g.t.length||g.ph).map(g=>'<div class="pjph"><div class="pjpn">'+(g.ph?esc(g.ph.name):'Sans phase')+(g.ph?' <button class="lnk tx" data-px="'+g.ph.id+'" aria-label="Retirer la phase">'+ic('x')+'</button>':'')+'</div>'+(g.t.length?g.t.map(rowT).join(''):'<p class="hint">Aucune tâche dans cette phase.</p>')+'</div>').join('')
-   +'<form class="tkq" id="pq" style="margin-top:14px"><input name="t" placeholder="Ajouter une tâche à ce projet" autocomplete="off" aria-label="Nouvelle tâche du projet"><select name="ph">'+p.phases.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('')+'<option value="">Sans phase</option></select><button class="btn">'+ic('plus')+'</button></form></div></div>'
+   +'<form class="tkq" id="pq" style="margin-top:14px"><input name="t" placeholder="Ajouter une tâche à ce projet" autocomplete="off" aria-label="Nouvelle tâche du projet"><select name="ph">'+p.phases.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('')+'<option value="">Sans phase</option></select><label class="optk" title="Une tâche facultative ne compte pas dans l’avancement du projet"><input type="checkbox" name="op">Facultative</label><button class="btn">'+ic('plus')+'</button></form></div></div>'
    +'<div class="pjs">'
    +'<div class="panel"><div class="mh"><b>Jalons</b><button class="lnk" id="pml">+ Jalon</button></div>'+(p.miles.length?p.miles.slice().sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1).map(m=>'<div class="pjt'+(m.done?' done':'')+'"><button class="ck sm'+(m.done?' on':'')+'" data-m="'+m.id+'" aria-label="Cocher">'+ic('check')+'</button><span>'+esc(m.title)+(m.due?' <small>'+bnWhen(bnDays(m.due))+'</small>':'')+'</span><button class="lnk tx" data-mx="'+m.id+'" aria-label="Retirer">'+ic('x')+'</button></div>').join(''):'<p class="hint">Un jalon marque une étape importante (ex. « Compte bancaire ouvert »).</p>')+'</div>'
    +'<div class="panel"><div class="mh"><b>Habitudes liées</b><button class="lnk" id="phb">+ Habitude</button></div>'+(HB.length?HB.map(h=>'<div class="pjt"><span>'+esc(h.name)+' <small>'+FREQ_L(h)+' · '+streak(h)+' '+habUnit(h)+'</small></span></div>').join(''):'<p class="hint">Une habitude liée au projet, par exemple « 1 h de travail chaque jour ».</p>')+'</div>'
@@ -3914,7 +3921,7 @@ function projDetail(el,p){
   $('#pe').onclick=()=>modal('Modifier le projet',[{k:'name',label:'Nom',value:p.name,req:1},{k:'goal',label:'Objectif',type:'area',value:p.goal},{k:'due',label:'Échéance',type:'date',value:p.due}],r=>{p.name=r.name.trim();p.goal=r.goal;p.due=r.due||'';save();re()});
   el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{toggleTask(b.dataset.c);re()});
   el.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>taskForm(S.tasks.find(x=>x.id===b.dataset.e)));
-  $('#pq').onsubmit=e=>{e.preventDefault();const v=e.target.t.value.trim();if(!v)return;const q=parseQuick(v);newTask({title:q.title,due:q.due,imp:q.imp,rep:q.rep,project:p.id,phase:e.target.ph.value});save();re();const i=$('#pq input');i&&i.focus()};
+  $('#pq').onsubmit=e=>{e.preventDefault();const v=e.target.t.value.trim();if(!v)return;const q=parseQuick(v);newTask({title:q.title,due:q.due,imp:q.imp,rep:q.rep,project:p.id,phase:e.target.ph.value,opt:e.target.op.checked});save();re();const i=$('#pq input');i&&i.focus()};
   $('#pph').onclick=()=>modal('Nouvelle phase',[{k:'name',label:'Nom de la phase',req:1}],r=>{p.phases.push({id:uid(),name:r.name.trim()});save();re()});
   el.querySelectorAll('[data-px]').forEach(b=>b.onclick=e=>{e.stopPropagation();const id=b.dataset.px;p.phases=p.phases.filter(x=>x.id!==id);T.forEach(t=>{if(t.phase===id)t.phase=''});save();re()});
   $('#pml').onclick=()=>modal('Nouveau jalon',[{k:'title',label:'Jalon',req:1},{k:'due',label:'Date (facultatif)',type:'date'}],r=>{p.miles.push({id:uid(),title:r.title.trim(),due:r.due||'',done:false});save();re()});
