@@ -1,6 +1,6 @@
 # ATLAS : fiche de conception (version détaillée)
 
-> Document de référence **à relire en début de toute tâche** sur ATLAS et **à mettre à jour après chaque changement** (§15 Journal + les sections touchées). Il est écrit pour qu'une IA (Claude, ChatGPT) ou une personne qui reprend le projet sans historique puisse travailler sans rien casser. Dernière mise à jour complète : 2026-11-29 (site en version service worker `atlas-v13`).
+> Document de référence **à relire en début de toute tâche** sur ATLAS et **à mettre à jour après chaque changement** (§15 Journal + les sections touchées). Il est écrit pour qu'une IA (Claude, ChatGPT) ou une personne qui reprend le projet sans historique puisse travailler sans rien casser. Dernière mise à jour complète : 2026-11-29 (site en version service worker `atlas-v14`).
 > Ce fichier est dans un dépôt **public** : n'y mettre aucune donnée personnelle ni secret (voir §11). Le contexte personnel de l'utilisateur est dans un fichier séparé, `CONTEXTE.md`, qui n'est pas dans ce dépôt.
 
 ## 0. Lecture rapide (checklist de reprise)
@@ -18,7 +18,7 @@
 - **Synchronisation** : active entre téléphone et Mac via Supabase (§8), avec export/import JSON en secours (§8.6).
 - **Administrateur** : uniquement le compte `julien.cln.2006@gmail.com` connecté dans Paramètres > Synchronisation (§9).
 - **Ancien artefact Claude** (privé, abandonné comme source) : slug `1c7a51c6-03c0-46c8-a7c3-3b15eede2dae`, URL `https://claude.ai/artifact/4WxiLENZrhcL86MEqgnG9B`, dernière version publiée `1795891698-f24c`, capacités `db` et `user`. Il n'est plus mis à jour (il ne contient ni PWA, ni synchro Supabase, ni les corrections B1–B7, ni la barre de navigation actuelle). Ne pas le republier sans demande explicite ; le fichier original de l'utilisateur (avant toute reprise) était `ATLAS___Personal_Operating_System.html`, joint à la conversation initiale.
-- **Dernier état de test connu** : `python3 tests/test_atlas.py` → 36 contrôles, 0 échec (2026-12-01).
+- **Dernier état de test connu** : `python3 tests/test_atlas.py` → 47 contrôles, 0 échec (2026-12-01).
 
 ## 2. Où vit quoi
 | Élément | Emplacement | Remarque |
@@ -51,7 +51,7 @@
 9. Retour arrière si besoin : `git revert <commit>` puis push (ne jamais réécrire l'historique).
 
 ### 3.3 Actions que seul l'utilisateur peut faire
-Activer/changer GitHub Pages, créer ou régler les comptes (Supabase, Stripe, vendeur de domaine), saisir des identifiants ou des moyens de paiement, régénérer des clés. Claude fournit les étapes pas à pas (l'utilisateur est débutant) et ne les exécute pas à sa place.
+Activer/changer GitHub Pages, créer ou régler les comptes (Supabase, Google Cloud, Stripe, vendeur de domaine), saisir des identifiants ou des moyens de paiement, régénérer des clés. Claude fournit les étapes pas à pas (l'utilisateur est débutant) et ne les exécute pas à sa place.
 
 ## 4. Architecture du code
 ### 4.1 État (source unique de vérité)
@@ -117,9 +117,19 @@ Grille de 12 colonnes, widgets positionnés en absolu (`S.layout[]`), glisser-d�
 ### 6.7 Météo
 Open-Meteo + géocodage via `fetch` (ville par défaut Nice) ; position, ville ou saisie manuelle (`weatherForm`) ; repli propre si le réseau échoue. Le service worker ne met jamais ces requêtes en cache.
 
+### 6.8 Google Agenda (synchronisation dans les deux sens, 2026-12-01)
+- **But** : un événement ajouté sur l'iPhone (dans le calendrier Google, affiché par l'app Calendrier d'Apple) apparaît dans ATLAS, et inversement. Pas d'accès direct à iCloud : aucune API web, il faudrait stocker un mot de passe Apple côté serveur (refusé).
+- **Code** : section `Google Agenda` juste après la synchronisation Supabase. Connexion par **Google Identity Services** (`gcConnect`, script `accounts.google.com/gsi/client` chargé à la demande), portée `calendar.events`, agenda `primary`. Jeton d'accès d'**1 h**, propre à chaque appareil, dans `localStorage` `atlas.gc` (`on`, `tok`, `exp`, `seen`), **jamais dans `S`** (donc jamais envoyé à Supabase).
+- **Identifiant client** : constante `GC_CLIENT` (déclarée avec `let` pour les tests). Vide = fonction masquée. Ce n'est pas un secret ; le « code secret du client » ne doit jamais être demandé ni stocké. Origine JavaScript autorisée côté Google : `https://jujucln51-jpg.github.io`. Projet Google Cloud en mode « test » avec le Gmail de l'utilisateur comme utilisateur test (sinon refus de connexion).
+- **Données** : `e.gid` (id Google), `e.gup` (`updated` Google connu), `e.gdirty` (modifié dans ATLAS), `e.allDay` (journée entière : `start` 00:00, `end` 23:59, affiché « Toute la journée » via `evHours`). Suppressions ATLAS : `S.gdel` (ids Google). Ces champs voyagent avec `S` dans Supabase : un appareil non connecté à Google peut modifier/supprimer, un appareil connecté l'enverra.
+- **Algorithme `gcSync`** : 1) envoyer : suppressions `S.gdel`, créations (événements sans `gid` dans la fenêtre), modifications (`gdirty`) ; 2) recevoir : `events.list` `singleEvents=true` (récurrences dépliées, chaque occurrence = un événement ATLAS), `showDeleted=true`, fenêtre **−30 j / +400 j** ; créer, mettre à jour (si `updated` a changé et pas de modification locale en attente), supprimer (annulé ou absent de la fenêtre). Un événement modifié des deux côtés : **ATLAS gagne** (sa version est envoyée avant la lecture).
+- **Anti-doublon** : un nouvel événement reçoit l'id Google `gcIdFor(id)` = `atl` + code hexadécimal de son id ATLAS (alphabet base32hex accepté par Google). Si deux appareils l'envoient, Google répond 409 : l'appareil adopte l'id et envoie une modification.
+- **Déclencheurs** : 2,5 s après le chargement, retour sur l'app (si > 1 min), toutes les 5 min, 2,5 s après toute modification d'événement (`gcTouch`, `gcGone`, `gcSchedule` dans `eventForm` et le formulaire du Cortex). Bouton dans l'en-tête du Calendrier (`gcBadge`) et panneau « Google Agenda » dans Paramètres (`gcPanel`).
+- **Limites** : jeton expiré après 1 h → bouton « Reconnecter Google » (Safari bloque la fenêtre Google sans geste de l'utilisateur). Amélioration possible : fonction serveur Supabase avec jeton de rafraîchissement (nécessite le code secret côté serveur). Événements créés dans un calendrier **iCloud** : non synchronisés (régler le calendrier par défaut de l'iPhone sur Google). Seul l'agenda principal est lu. Importance (`imp`) et catégorie Cortex non envoyées à Google. Événements sur plusieurs jours : ramenés à leur premier jour (fin 23:59).
+
 ## 7. PWA et service worker
 - `manifest.webmanifest` : `start_url` et `scope` relatifs (indispensable sous `/Atlas/`), icônes 192/512/maskable. Balises Apple (`apple-mobile-web-app-*`, `apple-touch-icon`) dans `index.html`. Enregistrement du service worker uniquement en http(s), au chargement.
-- `sw.js` : cache nommé `VERSION`. **`index.html` et la navigation : réseau d'abord**, cache en secours hors-ligne ; autres fichiers (icônes, polices) : cache d'abord. **Contourne le cache** pour `open-meteo`, `bigdatacloud` et `supabase` (regex sur le nom d'hôte) : indispensable pour que la synchro lise toujours des données fraîches. Les requêtes non-GET ne sont pas interceptées.
+- `sw.js` : cache nommé `VERSION`. **`index.html` et la navigation : réseau d'abord**, cache en secours hors-ligne ; autres fichiers (icônes, polices) : cache d'abord. **Contourne le cache** pour `open-meteo`, `bigdatacloud`, `supabase`, `google` et `gstatic` (regex sur le nom d'hôte) : indispensable pour que la synchro lise toujours des données fraîches. Les requêtes non-GET ne sont pas interceptées.
 - À chaque changement de `index.html`, incrémenter `VERSION`.
 
 ## 8. Synchronisation entre appareils (Supabase)
@@ -190,7 +200,7 @@ Paramètres > Données : **Exporter une sauvegarde** (fichier `atlas-AAAA-MM-JJ.
 - RGPD / mentions légales / CGV : **non rédigés** ; nécessaires avant toute ouverture à d'autres utilisateurs ou tout paiement (§13).
 
 ## 12. Tests (`tests/`)
-- `python3 tests/test_atlas.py` (Playwright + Chrome ; variable `CHROME` si le chemin diffère) : ouverture des 11 vues sans erreur JS ; blocs des 8 onglets non coupés et sans chevauchement après passage en mode modification ; B1 (25 notes), B3, B4, B5, B6 ; administrateur (visiteur, autre compte, compte admin, déconnexion) ; Bureau (chaque agent à son poste, un poste libre, pas de catalogue séparé) ; tâches facultatives (hors avancement, cas « seulement des facultatives », ordre et pastille) ; export ; navigation (aucun chevauchement, 2 cadenas) ; synchronisation entre deux « appareils » avec un faux Supabase (`mock_supabase.py` : création de compte, mauvais mot de passe, choix des données, réception d'une modification).
+- `python3 tests/test_atlas.py` (Playwright + Chrome ; variable `CHROME` si le chemin diffère) : ouverture des 11 vues sans erreur JS ; blocs des 8 onglets non coupés et sans chevauchement après passage en mode modification ; B1 (25 notes), B3, B4, B5, B6 ; administrateur (visiteur, autre compte, compte admin, déconnexion) ; Bureau (chaque agent à son poste, un poste libre, pas de catalogue séparé) ; Google Agenda avec un faux Google (`page.route` : import heure et journée entière, envoi, pas de doublon, modification et suppression dans les deux sens, 409 entre deux appareils, jeton expiré) ; grille du Calendrier sur téléphone ; tâches facultatives (hors avancement, cas « seulement des facultatives », ordre et pastille) ; export ; navigation (aucun chevauchement, 2 cadenas) ; synchronisation entre deux « appareils » avec un faux Supabase (`mock_supabase.py` : création de compte, mauvais mot de passe, choix des données, réception d'une modification).
 - Non couvert : rendu sur vrai téléphone, geste d'appui long à la main, Cortex avec de vraies données, vraie synchro Supabase, installation PWA, WebGL des thèmes.
 - Toute correction de bug doit s'accompagner d'un test dans ce fichier.
 
@@ -210,6 +220,8 @@ Paramètres > Données : **Exporter une sauvegarde** (fichier `atlas-AAAA-MM-JJ.
 | B10 | dépend de la plateforme | météo en ligne, géolocalisation selon les autorisations |
 | B11 | limite connue | synchro « dernier écrivain gagne » (§8.4) |
 | B12 | limite connue | contrôle administrateur côté client uniquement (§9) |
+| B13 | corrigé 2026-12-01 | Calendrier sur téléphone : la grille du mois débordait à droite (cases à hauteur minimale + `1fr`) ; corrigé par `minmax(0,1fr)` et cases plus basses ≤ 760 px |
+| B14 | limite connue | Google Agenda : jeton d'1 h, reconnexion manuelle ensuite (§6.8) |
 
 ### 13.2 Décisions et sujets mis de côté par l'utilisateur
 - **Nom de domaine** : l'utilisateur veut une adresse plus « vraie » (genre `atlas.com`) à la place de `jujucln51-jpg.github.io/Atlas/`. Mis de côté (« on verra plus tard »). Faits établis : le nom « Atlas » est très utilisé par d'autres produits de productivité (apps de tâches/habitudes/calendrier, projets « Atlas OS »), donc `atlas.com` et variantes courtes sont improbables ; pistes : `atlas-julien.app`, `monatlas.fr`, `atlas-perso.app`, ou un autre nom plus distinctif ; prix indicatif 8–20 €/an. Disponibilité à vérifier chez un vendeur de domaines (impossible depuis l'environnement de Claude). Conséquences d'un changement : fichier `CNAME` dans le dépôt, DNS chez le vendeur, réglage Pages, Site URL de Supabase, **réinstallation des apps** et données locales perdues sur l'appareil (synchro/export avant).
@@ -249,7 +261,8 @@ Paramètres > Données : **Exporter une sauvegarde** (fichier `atlas-AAAA-MM-JJ.
 | 2026-11-29 | `4befb53` | Fiche réécrite en version détaillée ; ajout de `tests/` (25 contrôles, 32 depuis le maintien de connexion) ; décisions mises de côté consignées (§13). |
 | 2026-11-29 | `5f73a9c` | Règle : ChatGPT demande confirmation avant toute action GitHub. |
 | 2026-12-01 | `6d29c14` | **Bureau** : les agents sont installés directement dans les postes (6 postes occupés + 1 poste libre « sur mesure »), suppression du catalogue séparé ; 1 contrôle ajouté (33) ; service worker `atlas-v12`. |
-| 2026-12-01 | (ce commit) | **Tâches facultatives** dans les projets (`t.opt`) : hors avancement, pastille, case dans la saisie rapide et le formulaire ; 3 contrôles ajoutés (36) ; service worker `atlas-v13`. |
+| 2026-12-01 | `40e7ab6` | **Tâches facultatives** dans les projets (`t.opt`) : hors avancement, pastille, case dans la saisie rapide et le formulaire ; 3 contrôles ajoutés (36) ; service worker `atlas-v13`. |
+| 2026-12-01 | (ce commit) | **Synchronisation Google Agenda** dans les deux sens (§6.8), en attente de l'ID client (`GC_CLIENT` vide = masquée) ; journée entière ; correction B13 (grille du mois sur téléphone) ; 11 contrôles ajoutés (47) ; service worker `atlas-v14`. |
 
 ## 16. Collaboration Claude / ChatGPT (projet « Atlas »)
 - Claude est l'**IA principale** d'ATLAS : il réalise toutes les tâches, y compris celles qui reviendraient normalement à ChatGPT (idées, visuels décrits, deuxième avis), si la situation l'exige. ChatGPT complète (brainstorming, relecture, idées visuelles) mais ne remplace pas Claude. À ce jour, seul Claude a un accès en écriture au dépôt (via la session connectée à GitHub) ; tout changement proposé par ChatGPT est repris par Claude dans le dépôt, avec test et entrée au Journal. **ChatGPT doit demander la confirmation explicite de l'utilisateur avant toute action sur GitHub**, ne touche jamais directement `main` (pull requests ou lecture seule), et toute idée est d'abord soumise à Claude pour validation et avis critique.

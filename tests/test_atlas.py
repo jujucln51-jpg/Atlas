@@ -67,6 +67,59 @@ with sync_playwright() as p:
     pg.screenshot(path='/tmp/projet.png')
     check('projet : badge « Facultative » affiché, facultatives après les obligatoires', pg.evaluate("[...document.querySelectorAll('#view .pjt')].map(e=>e.classList.contains('opt')).join()") == 'false,true,true')
     pg.evaluate("S.tasks=S.tasks.filter(t=>t.project!=='pjT');S.projects=S.projects.filter(p=>p.id!=='pjT');projSel=null;S.plan='free';save()")
+    # 6c. Google Agenda : synchronisation dans les deux sens (faux Google via page.route)
+    import json as _j, datetime as _dt, re as _re
+    G = {'ev': {}, 'n': 0, 'calls': []}
+    def gstamp():
+        G['n'] += 1; return '2026-12-01T00:00:%02d.000Z' % G['n']
+    def groute(route):
+        rq = route.request; G['calls'].append(rq.method)
+        if rq.headers.get('authorization') != 'Bearer tok': return route.fulfill(status=401, body='{}')
+        m = _re.search(r'/events/([^?]+)', rq.url); gid = m.group(1) if m else None
+        if rq.method == 'GET':
+            return route.fulfill(status=200, content_type='application/json', body=_j.dumps({'items': list(G['ev'].values())}))
+        if rq.method == 'POST':
+            b = _j.loads(rq.post_data); gid = b.get('id') or 'g%d' % G['n']
+            if gid in G['ev']: return route.fulfill(status=409, body='{}')
+            b.update(id=gid, status='confirmed', updated=gstamp()); G['ev'][gid] = b
+            return route.fulfill(status=200, content_type='application/json', body=_j.dumps(b))
+        if rq.method == 'PATCH':
+            if gid not in G['ev']: return route.fulfill(status=404, body='{}')
+            G['ev'][gid].update(_j.loads(rq.post_data)); G['ev'][gid]['updated'] = gstamp()
+            return route.fulfill(status=200, content_type='application/json', body=_j.dumps(G['ev'][gid]))
+        if rq.method == 'DELETE':
+            G['ev'].pop(gid, None); return route.fulfill(status=204, body='')
+    pg.route('https://www.googleapis.com/calendar/v3/**', groute)
+    d1 = (_dt.date.today() + _dt.timedelta(days=3)).isoformat(); d2 = (_dt.date.today() + _dt.timedelta(days=5)).isoformat()
+    G['ev']['iphone1'] = {'id': 'iphone1', 'status': 'confirmed', 'summary': 'Dentiste (iPhone)', 'updated': gstamp(), 'start': {'dateTime': d1 + 'T14:30:00+01:00'}, 'end': {'dateTime': d1 + 'T15:00:00+01:00'}}
+    G['ev']['iphone2'] = {'id': 'iphone2', 'status': 'confirmed', 'summary': 'Anniversaire', 'updated': gstamp(), 'start': {'date': d2}, 'end': {'date': d2}}
+    pg.evaluate("GC_CLIENT='test.apps.googleusercontent.com';localStorage.setItem('atlas.gc',JSON.stringify({on:true,tok:'tok',exp:Date.now()+3e6}));S.events=S.events.filter(e=>!e.gid);S.events.push({id:'loc1',title:'Match ATLAS',date:'%s',start:'18:00',end:'20:00',imp:0})" % d1)
+    pg.evaluate("gcSync(true)"); pg.wait_for_timeout(600)
+    r = pg.evaluate("[S.events.find(e=>e.gid==='iphone1'),S.events.find(e=>e.gid==='iphone2'),S.events.find(e=>e.id==='loc1')]")
+    check('Google → ATLAS : événement de l’iPhone importé à la bonne heure', r[0] and r[0]['date'] == d1 and r[0]['start'] == '14:30' and r[0]['end'] == '15:00', r[0])
+    check('Google → ATLAS : événement « toute la journée »', r[1] and r[1]['allDay'] is True and r[1]['date'] == d2, r[1])
+    check('ATLAS → Google : événement créé dans ATLAS envoyé une seule fois', r[2] and r[2].get('gid') and G['ev'].get(r[2]['gid'], {}).get('summary') == 'Match ATLAS' and [e['summary'] for e in G['ev'].values()].count('Match ATLAS') == 1, [r[2], G['calls']])
+    npost = G['calls'].count('POST')
+    pg.evaluate("gcSync(true)"); pg.wait_for_timeout(500)
+    check('deuxième synchro : ni doublon ni nouvel envoi', G['calls'].count('POST') == npost and pg.evaluate("S.events.filter(e=>e.gid==='iphone1').length") == 1, G['calls'])
+    pg.evaluate("const e=S.events.find(e=>e.id==='loc1');e.title='Match ATLAS (modifié)';gcTouch(e);gcSync(true)"); pg.wait_for_timeout(500)
+    gl = pg.evaluate("S.events.find(e=>e.id==='loc1').gid")
+    check('modification dans ATLAS → Google', G['ev'][gl]['summary'] == 'Match ATLAS (modifié)')
+    G['ev']['iphone1']['summary'] = 'Dentiste déplacé'; G['ev']['iphone1']['start'] = {'dateTime': d1 + 'T16:00:00+01:00'}; G['ev']['iphone1']['end'] = {'dateTime': d1 + 'T16:30:00+01:00'}; G['ev']['iphone1']['updated'] = gstamp()
+    G['ev'].pop('iphone2')
+    pg.evaluate("gcSync(true)"); pg.wait_for_timeout(500)
+    r = pg.evaluate("[S.events.find(e=>e.gid==='iphone1'),!!S.events.find(e=>e.gid==='iphone2')]")
+    check('modification et suppression sur l’iPhone → ATLAS', r[0]['title'] == 'Dentiste déplacé' and r[0]['start'] == '16:00' and r[1] is False, r)
+    pg.evaluate("const e=S.events.find(e=>e.id==='loc1');S.events=S.events.filter(x=>x!==e);gcGone(e);gcSync(true)"); pg.wait_for_timeout(500)
+    check('suppression dans ATLAS → Google', gl not in G['ev'] and not pg.evaluate("(S.gdel||[]).length"))
+    G['ev']['atl6c6f6332'] = {'id': 'atl6c6f6332', 'status': 'confirmed', 'summary': 'Déjà envoyé par l’autre appareil', 'updated': gstamp(), 'start': {'dateTime': d1 + 'T08:00:00+01:00'}, 'end': {'dateTime': d1 + 'T09:00:00+01:00'}}
+    pg.evaluate("S.events.push({id:'loc2',title:'Réunion',date:'%s',start:'08:00',end:'09:00',imp:0});gcSync(true)" % d1); pg.wait_for_timeout(600)
+    check('deux appareils envoient le même événement : pas de doublon', pg.evaluate("S.events.filter(e=>e.gid==='atl6c6f6332').length") == 1 and G['ev']['atl6c6f6332']['summary'] == 'Réunion' and len([e for e in G['ev'] if e.startswith('atl6c6f6332')]) == 1)
+    pg.evaluate("go('calendar')"); pg.wait_for_timeout(200)
+    check('Calendrier : bouton Google affiché', pg.query_selector('#gcr') is not None)
+    pg.evaluate("localStorage.setItem('atlas.gc',JSON.stringify({on:true,tok:'',exp:0}));go('calendar')"); pg.wait_for_timeout(200)
+    check('jeton expiré : bouton « Reconnecter Google », rien n’est envoyé', pg.query_selector('#gcc') is not None)
+    pg.evaluate("localStorage.removeItem('atlas.gc');GC_CLIENT='';S.events=S.events.filter(e=>!e.gid)"); pg.unroute('https://www.googleapis.com/calendar/v3/**')
     # 7. administrateur
     st = lambda: pg.evaluate("[isAdmin,!!document.querySelector('#nav [data-n=office]')]")
     check('visiteur non connecté : pas administrateur', st() == [False, False])
@@ -87,6 +140,9 @@ with sync_playwright() as p:
     # 9. barre de navigation (plan Gratuit) : pas de chevauchement, un cadenas par groupe
     r = pg.evaluate("""(()=>{const bs=[...document.querySelectorAll('#nav > *')].filter(e=>e.getBoundingClientRect().width);let ov=0;for(let i=0;i<bs.length;i++)for(let j=i+1;j<bs.length;j++){const a=bs[i].getBoundingClientRect(),c=bs[j].getBoundingClientRect();if(a.left<c.right-1&&c.left<a.right-1&&a.top<c.bottom-1&&c.top<a.bottom-1)ov++}return [ov,document.querySelectorAll('.lkst').length]})()""")
     check('navigation : sans chevauchement, 2 groupes verrouillés', r == [0, 2], r)
+    pm = b.new_page(viewport={'width': 390, 'height': 800}); pm.goto(URL); pm.wait_for_timeout(600); pm.evaluate("go('calendar')"); pm.wait_for_timeout(300)
+    check('Calendrier sur téléphone : la grille du mois tient dans l’écran', pm.evaluate("(()=>{const g=document.querySelector('.cg');return g.scrollWidth<=g.clientWidth+1&&g.closest('.panel').getBoundingClientRect().right<=innerWidth})()"))
+    pm.close()
     pg.close()
     # 10. synchronisation entre deux appareils (faux Supabase ; l'hôte contient « supabase » pour contourner le service worker)
     def dev():

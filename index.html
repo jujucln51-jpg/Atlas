@@ -169,7 +169,8 @@ main{flex:1;margin-left:84px;position:relative;min-width:0}
 .cols{display:grid;grid-template-columns:1.5fr 1fr;gap:20px}
 .mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
 .mh b{font-weight:300;font-size:22px;text-transform:capitalize}
-.cg{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+@media(max-width:760px){.cg{gap:3px}.cg .cd{aspect-ratio:auto;min-height:42px;border-radius:11px;font-size:14px}}
 .cg .dn{text-align:center;color:var(--mut);font-size:12.5px;padding-bottom:6px}
 .cd{aspect-ratio:1.1;border-radius:14px;border:1px solid transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:15px;transition:.15s;min-height:46px}
 .cd:hover{background:var(--card2)}.cd.o{color:var(--mut);opacity:.5}
@@ -922,8 +923,112 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sbSync()})
 window.addEventListener('online',()=>{if(SB.dirty)sbSchedule();else sbSync()});
 window.addEventListener('focus',()=>sbSync());
 setTimeout(()=>sbSync(true),1500);
+/* ---------- Google Agenda (synchronisation dans les deux sens) ----------
+   Connexion : Google Identity Services (jeton d'accès d'1 h, propre à chaque appareil, gardé dans localStorage 'atlas.gc', jamais dans S).
+   Événement lié : e.gid (identifiant Google), e.gup (date de mise à jour Google connue), e.gdirty (modifié dans ATLAS, à envoyer).
+   Suppressions faites dans ATLAS : S.gdel (identifiants Google à supprimer). Fenêtre synchronisée : 30 jours en arrière, 400 en avant.
+   Les nouveaux événements reçoivent un identifiant Google déduit de leur id ATLAS (gcIdFor) : deux appareils qui l'envoient en même temps ne créent pas de doublon (409). */
+let GC_CLIENT='';
+const GC_API='https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const GC={busy:false,t:null,msg:'',last:0,cli:null};
+function gcCfg(){try{return JSON.parse(localStorage.getItem('atlas.gc')||'{}')}catch(e){return{}}}
+function gcSet(o){try{localStorage.setItem('atlas.gc',JSON.stringify(Object.assign(gcCfg(),o)))}catch(e){}}
+const gcAvail=()=>!!GC_CLIENT;
+const gcOn=()=>!!gcCfg().on;
+const gcTokOk=()=>{const c=gcCfg();return !!(c.on&&c.tok&&c.exp>Date.now()+60000)};
+const gcIdFor=id=>'atl'+[...String(id)].map(c=>c.charCodeAt(0).toString(16)).join('');
+function gcTouch(e){if(e&&e.gid)e.gdirty=true;gcSchedule()}
+function gcGone(e){if(e&&e.gid){(S.gdel=S.gdel||[]).push(e.gid)}gcSchedule()}
+function gcInfo(m){GC.msg=m;const p=document.getElementById('gcs');if(p)p.textContent=m}
+function gcLoad(){return new Promise((ok,ko)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return ok();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=()=>ok();s.onerror=()=>ko(new Error('Impossible de joindre Google.'));document.head.appendChild(s)})}
+async function gcConnect(){
+  if(!gcAvail())return;
+  gcInfo('Connexion à Google…');
+  try{await gcLoad()}catch(e){gcInfo(e.message);return}
+  if(!GC.cli)GC.cli=google.accounts.oauth2.initTokenClient({client_id:GC_CLIENT,scope:'https://www.googleapis.com/auth/calendar.events',
+    callback:r=>{if(r.error){gcInfo('Connexion refusée ('+r.error+').');return}
+      gcSet({on:true,tok:r.access_token,exp:Date.now()+(+r.expires_in||3600)*1000});gcInfo('Connecté. Synchronisation…');gcSync(true)},
+    error_callback:e=>gcInfo(e&&e.type==='popup_closed'?'Fenêtre Google fermée.':'Connexion impossible.')});
+  GC.cli.requestAccessToken({prompt:gcCfg().seen?'':'consent'});gcSet({seen:true});
+}
+function gcOff(){const c=gcCfg();try{if(c.tok&&window.google&&google.accounts)google.accounts.oauth2.revoke(c.tok,()=>{})}catch(e){}gcSet({on:false,tok:'',exp:0});gcInfo('Google Agenda déconnecté sur cet appareil.');if(view==='settings'||view==='calendar')go(view)}
+async function gcReq(path,opt){
+  opt=opt||{};const c=gcCfg();
+  opt.headers=Object.assign({Authorization:'Bearer '+c.tok},opt.body?{'Content-Type':'application/json'}:{});
+  const r=await fetch(GC_API+path,opt);
+  if(r.status===401){gcSet({tok:'',exp:0});throw new Error('Session Google expirée : reconnecte-toi.')}
+  return r;
+}
+const gcTz=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Paris'}catch(e){return'Europe/Paris'}};
+function gcToLocal(g){
+  const o={title:g.summary||'(Sans titre)'};
+  if(g.start&&g.start.date){o.date=g.start.date;o.start='00:00';o.end='23:59';o.allDay=true}
+  else{const s=new Date(g.start.dateTime),e=new Date(g.end&&g.end.dateTime||g.start.dateTime);o.date=ymd(s);o.start=pad(s.getHours())+':'+pad(s.getMinutes());o.end=ymd(e)!==o.date?'23:59':pad(e.getHours())+':'+pad(e.getMinutes());o.allDay=false}
+  if(g.description!=null)o.text=g.description;
+  return o;
+}
+function gcToGoogle(e){
+  const b={summary:e.title||'(Sans titre)'};
+  if(e.allDay){const n=new Date(e.date+'T12:00');n.setDate(n.getDate()+1);b.start={date:e.date};b.end={date:ymd(n)}}
+  else{const tz=gcTz();b.start={dateTime:e.date+'T'+(e.start||'09:00')+':00',timeZone:tz};b.end={dateTime:e.date+'T'+(e.end<e.start?e.start:(e.end||e.start))+':00',timeZone:tz}}
+  if(e.text!=null)b.description=e.text;
+  return b;
+}
+async function gcSync(manual){
+  if(!gcAvail()||!gcOn())return;
+  if(!gcTokOk()){gcInfo('Session Google expirée : touche « Reconnecter Google ».');if(view==='calendar')go('calendar');return}
+  if(GC.busy){gcSchedule();return}
+  GC.busy=true;let changed=false;
+  try{
+    const from=new Date();from.setDate(from.getDate()-30);const to=new Date();to.setDate(to.getDate()+400);const fromK=ymd(from),toK=ymd(to);
+    /* 1. envoyer : suppressions, créations, modifications */
+    for(const id of (S.gdel||[]).slice()){const r=await gcReq('/'+encodeURIComponent(id),{method:'DELETE'});if(r.ok||r.status===404||r.status===410){S.gdel=S.gdel.filter(x=>x!==id);changed=true}}
+    for(const e of S.events){
+      if(!e.gid){if(e.date<fromK||e.date>toK)continue;const gid=gcIdFor(e.id),r=await gcReq('',{method:'POST',body:JSON.stringify(Object.assign({id:gid},gcToGoogle(e)))});
+        if(r.ok){const g=await r.json();e.gid=g.id;e.gup=g.updated;e.gdirty=false;changed=true}else if(r.status===409){e.gid=gid;e.gdirty=true;changed=true}}
+      if(e.gid&&e.gdirty){const r=await gcReq('/'+encodeURIComponent(e.gid),{method:'PATCH',body:JSON.stringify(gcToGoogle(e))});
+        if(r.ok){const g=await r.json();e.gup=g.updated;e.gdirty=false;changed=true}else if(r.status===404||r.status===410){e.gdirty=false;changed=true}}
+    }
+    /* 2. recevoir : tout ce qui est dans la fenêtre (événements récurrents dépliés) */
+    const seen=new Map();let page='';
+    do{const q='?singleEvents=true&showDeleted=true&maxResults=2500&timeMin='+encodeURIComponent(from.toISOString())+'&timeMax='+encodeURIComponent(to.toISOString())+(page?'&pageToken='+encodeURIComponent(page):'');
+      const r=await gcReq(q);if(!r.ok)throw new Error('Google a répondu '+r.status+'.');const j=await r.json();(j.items||[]).forEach(g=>seen.set(g.id,g));page=j.nextPageToken||''}while(page);
+    const byGid=new Map(S.events.filter(e=>e.gid).map(e=>[e.gid,e]));
+    seen.forEach(g=>{const e=byGid.get(g.id);
+      if(g.status==='cancelled'){if(e&&!e.gdirty){S.events=S.events.filter(x=>x!==e);changed=true}return}
+      if(!g.start)return;
+      if(!e){S.events.push(Object.assign({id:uid(),imp:0,gid:g.id,gup:g.updated},gcToLocal(g)));changed=true}
+      else if(!e.gdirty&&g.updated!==e.gup){Object.assign(e,gcToLocal(g),{gup:g.updated});changed=true}});
+    /* supprimé dans Google (absent de la fenêtre) → supprimé dans ATLAS */
+    const before=S.events.length;S.events=S.events.filter(e=>!(e.gid&&!e.gdirty&&e.date>=fromK&&e.date<=toK&&!seen.has(e.gid)));if(S.events.length!==before)changed=true;
+    GC.last=Date.now();gcInfo('Synchronisé avec Google Agenda à '+pad(new Date().getHours())+':'+pad(new Date().getMinutes())+'.');
+  }catch(err){gcInfo(err.message||'Erreur de synchronisation Google.')}
+  GC.busy=false;
+  if(changed){save();if(['calendar','dashboard','settings'].includes(view)&&!document.querySelector('.ov'))go(view)}
+  else if(manual&&(view==='calendar'||view==='settings')&&!document.querySelector('.ov'))go(view);
+}
+function gcSchedule(){if(!gcOn())return;clearTimeout(GC.t);GC.t=setTimeout(()=>gcSync(),2500)}
+function gcBadge(){
+  if(!gcAvail())return'';
+  if(!gcOn())return'<button class="btn ghost" id="gcc">'+ic('calendar')+'Connecter Google Agenda</button>';
+  if(!gcTokOk())return'<button class="btn ghost" id="gcc">Reconnecter Google</button>';
+  return'<button class="btn ghost" id="gcr" title="'+esc(GC.msg||'')+'">'+ic('check')+'Google · synchroniser</button>';
+}
+function gcWire(el){const c=el.querySelector('#gcc');if(c)c.onclick=()=>gcConnect();const r=el.querySelector('#gcr');if(r)r.onclick=()=>{gcInfo('Synchronisation…');gcSync(true)};const o=el.querySelector('#gco');if(o)o.onclick=gcOff}
+function gcPanel(){
+  if(!gcAvail())return'';
+  const on=gcOn();
+  return'<div class="panel" style="display:flex;flex-direction:column;gap:16px;margin-top:20px"><div class="mh" style="margin:0"><b>Google Agenda</b></div>'
+   +'<p class="hint">'+(on?'Les événements d’ATLAS et de ton agenda Google principal se synchronisent dans les deux sens (30 jours passés, 13 mois à venir). Avec ton compte Google ajouté à l’app Calendrier de l’iPhone ou du Mac, tout apparaît aussi là-bas.':'Relie ATLAS à ton agenda Google : ce que tu ajoutes sur ton iPhone apparaît ici, et inversement. La connexion est à faire sur chaque appareil.')+'</p>'
+   +'<p class="hint" id="gcs">'+esc(GC.msg||(on&&!gcTokOk()?'Session Google expirée : reconnecte-toi.':''))+'</p>'
+   +'<div class="seg">'+gcBadge()+(on?'<button class="btn ghost" id="gco">Déconnecter</button>':'')+'</div></div>';
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-GC.last>60000)gcSync()});
+setInterval(()=>{if(!document.hidden)gcSync()},5*60000);
+setTimeout(()=>gcSync(),2500);
 /* ---------- selectors / dérivés ---------- */
 const evSort=(a,b)=>(a.date+a.start).localeCompare(b.date+b.start);
+const evHours=e=>e.allDay?'Toute la journée':e.start+' – '+e.end;
 const prog=()=>S.programs.find(p=>p.id===S.activeProgram)||S.programs[0];
 const wkKey=n=>String(n||'').trim().toLowerCase();
 const wkFind=name=>name&&S.workouts.find(w=>wkKey(w.name)===wkKey(name));
@@ -1038,8 +1143,8 @@ function eventForm(ev,date){
     {k:'title',label:'Titre',value:ev.title,req:1},{k:'date',label:'Date',type:'date',value:ev.date,req:1},
     {k:'start',label:'Début',type:'time',value:ev.start,req:1},{k:'end',label:'Fin',type:'time',value:ev.end,req:1},
     {k:'imp',label:'Importance',type:'select',value:String(ev.imp===true?1:(ev.imp||0)),options:[['0','Normale'],['1','Importante'],['2','Critique']]}],
-    r=>{if(r.end<r.start)r.end=r.start;r.imp=+r.imp||0;if(n)S.events.push({id:uid(),...r});else Object.assign(ev,r);save();go(view)},
-    n?{ok:'Créer'}:{del:()=>{S.events=S.events.filter(x=>x!==ev);save();go(view)}});
+    r=>{if(r.end<r.start)r.end=r.start;r.imp=+r.imp||0;if(!n&&ev.allDay&&(r.start!=='00:00'||r.end!=='23:59'))r.allDay=false;if(n)S.events.push({id:uid(),...r});else{Object.assign(ev,r);gcTouch(ev)}save();gcSchedule();go(view)},
+    n?{ok:'Créer'}:{del:()=>{S.events=S.events.filter(x=>x!==ev);gcGone(ev);save();go(view)}});
 }
 function sessionForm(s){
   const n=!s;s=s||{day:1,title:'Entraînement',start:'18:00',end:'19:30'};const p=prog(),cur=s.workoutId&&S.workouts.find(w=>w.id===s.workoutId);
@@ -1741,7 +1846,7 @@ function bnGraph(st,el){
     if(T==='cat'){const c=P.mode==='new'?{id:uid(),name:title,parent:g('parent')}:P.ref;if(P.mode==='new')B.cats.push(c);else{c.name=title;c.parent=B.cats.some(x=>x.parent===c.id)?'':g('parent')}id=c.id;nid='c:'+id}
     else if(T==='note'){const c=P.mode==='new'?{id:uid(),ts:Date.now()}:P.ref;Object.assign(c,{title,text:fd.get('text')||'',cat,tags:bnTags(g('tags')).join(', '),due,imp,upd:Date.now()});if(P.mode==='new')B.cards.push(c);id=nid=c.id}
     else if(T==='task'){const t=P.mode==='new'?{id:uid(),done:false}:P.ref;Object.assign(t,{title,due,imp,text:fd.get('text')||'',bcat:cat});if(P.mode==='new')S.tasks.push(t);id=t.id;nid='t:'+id}
-    else if(T==='event'){const e=P.mode==='new'?{id:uid()}:P.ref;Object.assign(e,{title,date:g('date')||ymd(new Date()),start:g('start')||'09:00',end:g('end')||'10:00',imp,text:fd.get('text')||'',bcat:cat});if(e.end<e.start)e.end=e.start;if(P.mode==='new')S.events.push(e);id=e.id;nid='e:'+id}
+    else if(T==='event'){const e=P.mode==='new'?{id:uid()}:P.ref;Object.assign(e,{title,date:g('date')||ymd(new Date()),start:g('start')||'09:00',end:g('end')||'10:00',imp,text:fd.get('text')||'',bcat:cat});if(e.end<e.start)e.end=e.start;if(P.mode==='new')S.events.push(e);else gcTouch(e);gcSchedule();id=e.id;nid='e:'+id}
     else if(T==='goal'){const o=P.mode==='new'?{id:uid(),cat:'Personnel',start:+g('current')||0,history:[],priority:false}:P.ref,cur=+g('current')||0;if(P.mode==='edit'&&cur!==o.current)(o.history=o.history||[]).push({d:ymd(new Date()),v:cur});
       Object.assign(o,{title,unit:g('unit'),current:cur,target:+g('target')||100,due,imp,text:fd.get('text')||'',bcat:cat});if(P.mode==='new'){o.history.push({d:ymd(new Date()),v:cur});S.goals.push(o)}id=o.id;nid='g:'+id}
     if(P.mode==='new'){if(P.pos)bnMem[nid]={x:P.pos.x,y:P.pos.y,z:P.pos.z,va:1};
@@ -1751,7 +1856,7 @@ function bnGraph(st,el){
     if(P.type==='cat'){const id=P.ref.id;B.cats=B.cats.filter(x=>x.id!==id).map(x=>x.parent===id?{...x,parent:''}:x);B.cards.forEach(k=>{if(k.cat===id)k.cat=''});S.tasks.forEach(k=>{if(k.bcat===id)k.bcat=''});S.events.forEach(k=>{if(k.bcat===id)k.bcat=''});S.goals.forEach(k=>{if(k.bcat===id)k.bcat=''});nid='c:'+id;if(bnCat===id)bnCat='all'}
     else if(P.type==='note'){B.cards=B.cards.filter(x=>x!==P.ref);nid=P.ref.id}
     else if(P.type==='task'){S.tasks=S.tasks.filter(x=>x!==P.ref);nid='t:'+P.ref.id}
-    else if(P.type==='event'){S.events=S.events.filter(x=>x!==P.ref);nid='e:'+P.ref.id}
+    else if(P.type==='event'){S.events=S.events.filter(x=>x!==P.ref);gcGone(P.ref);nid='e:'+P.ref.id}
     else if(P.type==='goal'){S.goals=S.goals.filter(x=>x!==P.ref);nid='g:'+P.ref.id}
     B.links=(B.links||[]).filter(l=>l.a!==nid&&l.b!==nid);delete bnMem[nid];save();G.sel=null;G.branch=null;G.hubFocus=null;G.refresh();G.closePanel()};
   /* recherche */
@@ -1917,7 +2022,7 @@ function wCal(w){
   let nextId=(list.find(e=>e.date>today||e.end>=nowT)||{}).id;
   const up=!week&&!list.length?S.events.filter(e=>e.date>today).sort(evSort).slice(0,3):[];
   const row=(e,showDate)=>{const past=e.date<today||(e.date===today&&e.end<nowT);
-    return'<div class="ev" data-ev="'+e.id+'"><i class="dot '+(past?'p':e.id===nextId?'n':'')+'"></i><div><b>'+esc(e.title)+'</b><span>'+(showDate?cap(new Date(e.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric'}))+' · ':'')+e.start+' – '+e.end+'</span></div></div>'};
+    return'<div class="ev" data-ev="'+e.id+'"><i class="dot '+(past?'p':e.id===nextId?'n':'')+'"></i><div><b>'+esc(e.title)+'</b><span>'+(showDate?cap(new Date(e.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric'}))+' · ':'')+evHours(e)+'</span></div></div>'};
   return head('calendar',w.opts.title||'Calendrier','<button class="lnk" data-add="ev" title="Nouvel événement">'+ic('plus')+'</button><button class="lnk" data-go="calendar">Voir tout '+ic('arrow')+'</button>')
    +'<div class="big">'+(week?'7 prochains jours':'Aujourd’hui')+'</div><div class="evs">'
    +(list.length?list.map(e=>row(e,week)).join(''):'<p class="empty">Rien de prévu'+(week?'':' aujourd’hui')+'.</p>'+(up.length?'<p class="empty" style="margin:14px 0 10px">À venir</p>'+up.map(e=>row(e,1)).join(''):''))+'</div>';
@@ -2096,7 +2201,7 @@ function searchItems(q){
   q=q.trim().toLowerCase();if(!q)return[];const out=[];
   const has=s=>String(s).toLowerCase().includes(q);
   NAV.forEach(n=>{if(has(n.label))out.push({ic:n.icon,t:n.label,s:'Module',f:()=>go(n.id)})});
-  S.events.filter(e=>has(e.title)||has(e.date)).sort(evSort).slice(0,6).forEach(e=>out.push({ic:'calendar',t:e.title,s:cap(new Date(e.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}))+' · '+e.start,f:()=>{calSel=e.date;calMonth=new Date(e.date+'T12:00');go('calendar')}}));
+  S.events.filter(e=>has(e.title)||has(e.date)).sort(evSort).slice(0,6).forEach(e=>out.push({ic:'calendar',t:e.title,s:cap(new Date(e.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}))+' · '+(e.allDay?'journée':e.start),f:()=>{calSel=e.date;calMonth=new Date(e.date+'T12:00');go('calendar')}}));
   S.goals.filter(g=>has(g.title)||has(g.cat)).forEach(g=>out.push({ic:'target',t:g.title,s:Math.round(goalPct(g)*100)+'% · '+money(g.current,g.unit)+' / '+money(g.target,g.unit),f:()=>go('goals')}));
   S.workouts.forEach(w=>{if(has(w.name)||w.exercises.some(x=>has(x.name)))out.push({ic:'dumbbell',t:w.name,s:'Programme détaillé',f:()=>go('sport')})});
   S.programs.forEach(p=>{if(has(p.name))out.push({ic:'dumbbell',t:p.name,s:'Programme',f:()=>go('sport')});p.sessions.filter(s=>has(s.title)||has(DAYS[s.day])).forEach(s=>out.push({ic:'dumbbell',t:s.title,s:p.name+' · '+DAYS[s.day]+' '+s.start,f:()=>go('sport')}))});
@@ -3656,15 +3761,16 @@ function viewCal(el){
   for(let i=-lead;i<42-lead;i++){const d=new Date(m.getFullYear(),m.getMonth(),1+i);if(i>=dim&&d.getDay()===1&&cells.length>=35)break;cells.push(d)}
   const cnt={};S.events.forEach(e=>cnt[e.date]=(cnt[e.date]||0)+1);
   const dayEv=S.events.filter(e=>e.date===calSel).sort(evSort);
-  el.innerHTML='<div class="vh"><div><h2>Calendrier</h2><p>Tes événements, au même endroit que ceux du Dashboard.</p></div><button class="btn" id="ne">'+ic('plus')+'Nouvel événement</button></div>'
+  el.innerHTML='<div class="vh"><div><h2>Calendrier</h2><p>Tes événements, au même endroit que ceux du Dashboard.</p></div><div class="seg">'+gcBadge()+'<button class="btn" id="ne">'+ic('plus')+'Nouvel événement</button></div></div>'
    +'<div class="cols"><div class="panel"><div class="mh"><button class="round" id="pm" style="width:40px;height:40px">'+ic('l')+'</button><b>'+m.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+'</b><button class="round" id="nm" style="width:40px;height:40px">'+ic('r')+'</button></div>'
    +'<div class="cg">'+['L','M','M','J','V','S','D'].map(x=>'<div class="dn">'+x+'</div>').join('')+cells.map(d=>{const k=ymd(d);return'<button class="cd'+(d.getMonth()!==m.getMonth()?' o':'')+(k===today?' t':'')+(k===calSel?' s':'')+'" data-d="'+k+'">'+d.getDate()+'<i class="'+(cnt[k]?'':'z')+'"></i></button>'}).join('')+'</div></div>'
    +'<div class="panel"><div class="mh"><b>'+cap(new Date(calSel+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}))+'</b><button class="round" id="ad" style="width:40px;height:40px">'+ic('plus')+'</button></div>'
-   +(dayEv.length?dayEv.map(e=>'<div class="li" data-e="'+e.id+'"><i class="dot"></i><div><b>'+esc(e.title)+'</b></div><span class="r">'+e.start+' – '+e.end+'</span></div>').join(''):'<p class="empty">Aucun événement ce jour-là.</p>')+'</div></div>';
+   +(dayEv.length?dayEv.map(e=>'<div class="li" data-e="'+e.id+'"><i class="dot"></i><div><b>'+esc(e.title)+'</b></div><span class="r">'+evHours(e)+'</span></div>').join(''):'<p class="empty">Aucun événement ce jour-là.</p>')+'</div></div>';
   $('#ne').onclick=()=>eventForm(null,calSel);$('#ad').onclick=()=>eventForm(null,calSel);
   $('#pm').onclick=()=>{calMonth=new Date(m.getFullYear(),m.getMonth()-1,1);viewCal(el)};$('#nm').onclick=()=>{calMonth=new Date(m.getFullYear(),m.getMonth()+1,1);viewCal(el)};
   el.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{calSel=b.dataset.d;viewCal(el)});
   el.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>eventForm(S.events.find(x=>x.id===b.dataset.e)));
+  gcWire(el);
 }
 function viewSport(el){
   const p=prog(),n=nextSession();
@@ -3978,10 +4084,10 @@ function viewSettings(el){
    +'<form id="pf" class="mdl" style="padding:0;border:0;border-radius:0;overflow:visible;max-height:none;background:none;box-shadow:none;width:100%"><label>Prénom (utilisé dans la salutation)<input name="n" value="'+esc(S.name)+'" placeholder="Ton prénom"></label><div class="row" style="justify-content:flex-start"><button class="btn">Enregistrer</button></div></form>'
    +'<div class="seg"><button class="btn ghost" id="wx">Météo : position ou ville</button></div></div>'
    +'<div class="panel" style="display:flex;flex-direction:column;gap:16px"><div class="mh" style="margin:0"><b>Abonnement</b></div><p class="hint">Plan actuel : <b>'+esc(isAdmin&&!S.preview?'Administrateur':tierLabel(effPlan()))+'</b></p><div class="seg"><button class="btn" id="sb">Gérer mon abonnement</button></div></div>'
-   +syncPanel()
+   +syncPanel()+gcPanel()
    +'<div class="panel" style="display:flex;flex-direction:column;gap:16px"><div class="mh" style="margin:0"><b>Données</b></div><p class="hint">Tout est enregistré sur cet appareil, et synchronisé avec ton compte lorsque la page est ouverte connectée.</p>'
    +'<div class="seg"><button class="btn" id="exf">Exporter une sauvegarde</button><button class="btn" id="imf">Importer une sauvegarde</button><input type="file" id="imi" accept=".json,application/json" style="display:none"></div><div class="seg"><button class="btn ghost" id="ex">Afficher mes données (JSON)</button><button class="btn danger" id="rs">Tout réinitialiser</button></div></div></div>';
-  syncWire(el);
+  syncWire(el);gcWire(el);
   wirePicker(el,()=>viewSettings(el));
   el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{S.fx.cursor=b.dataset.c;save();applyFx();viewSettings(el)});
   if($('#lg'))$('#lg').onclick=()=>{S.fx.glass=!S.fx.glass;save();applyTheme();viewSettings(el)};
