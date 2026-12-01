@@ -3,7 +3,7 @@
 > **Fiche à utiliser dès que l'on travaille sur les abonnements, l'essai gratuit, les paiements ou l'IA intégrée d'ATLAS.** Elle complète la fiche principale `CONCEPTION.md` (code, synchronisation Supabase, sécurité, journal), qu'il faut aussi lire : les numéros de section précédés de « CONCEPTION.md » renvoient à cette fiche principale. Créée le 2026-12-01 (auparavant §17 de `CONCEPTION.md`). Toute modification de cette fiche est notée dans le Journal de `CONCEPTION.md` (§15).
 > Dépôt **public** : aucune donnée personnelle ni secret ici (pas de clé d'API, pas de clé de service).
 
-> **Statut : conception seulement, rien n'est codé ni déployé.** Cette section sert de référence le jour où l'IA est ajoutée (d'abord pour la garde-robe, §13.2). Les prix des modèles ont été relevés le **2026-12-01** : ils changent souvent, **les revérifier avant de coder** (pages de prix officielles des fournisseurs).
+> **Statut : conception seulement, rien n'est codé ni déployé.** Cette fiche sert de référence le jour où les abonnements et l'IA sont mis en place (IA d'abord pour la garde-robe, CONCEPTION.md §13.2). Les prix des modèles ont été relevés le **2026-12-01** : ils changent souvent, **les revérifier avant de coder** (pages de prix officielles des fournisseurs).
 
 ## 1. Modèle économique (décisions de Julien et points ouverts)
 - **Trois formules** (déjà dans `PLANS`, CONCEPTION.md §5) : **Gratuit**, **Plus** à 6,99 €/mois, **ATLAS** à 10,99 €/mois.
