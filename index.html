@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-dI76rAjDGun9UoL3qzB+1QmTYPpcdau3q84SVnufqlc=' 'sha256-g7Ilait7HbAdqruN95S+UF+EeBhSjX718Iv/tdVAdoA=' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://apdcwunulakkylcyspgm.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-uNq4P/czFiREMXb4uoomGDuFyUSo4e00mRtuhzMVi0k=' 'sha256-g7Ilait7HbAdqruN95S+UF+EeBhSjX718Iv/tdVAdoA=' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://apdcwunulakkylcyspgm.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ATLAS — Personal Operating System</title>
@@ -695,7 +695,11 @@ body.bn-full.bn-deep:not(.bn-peek) #nav{opacity:0;pointer-events:none;transform:
 
 /* ---- blocs déplaçables (autres onglets) ---- */
 #view.bl{position:relative;transition:height .25s}
-#view.bl .cols,#view.bl .gg,#view.bl .hst,#view.bl .hbg,#view.bl .pgm{display:contents}
+#view.bl .cols,#view.bl .gg,#view.bl .hst,#view.bl .hbg,#view.bl .pgm,#view.bl .ncs{display:contents}
+#view.bl .bk.nc{padding:18px 20px}#view.bl .bk.nc .nct{flex:1;min-height:0;max-height:none}
+.nform>.rt{flex:1}
+.fabb{display:none}.on-blk .fabb{display:flex}.bedit .fabb{height:56px;padding:0 24px;background:linear-gradient(145deg,var(--vio),color-mix(in srgb,var(--vio) 72%,#000));color:#fff;border-color:transparent;box-shadow:0 16px 40px color-mix(in srgb,var(--vio) 45%,transparent)}.bedit .fabb .i{width:21px;height:21px}.bedit .fabb span{max-width:100px;opacity:1;margin-left:9px}
+@media(max-width:760px){.fabb{display:none!important}}
 #view.bl .bk{position:absolute!important;margin:0!important;box-sizing:border-box;overflow:auto;scrollbar-width:thin;transition:left .25s,top .25s,width .25s,height .25s}
 #view.bl .bk.drag,#view.bl .bk.rsz{transition:none;z-index:10;box-shadow:0 30px 70px rgba(0,0,0,.45)}
 #view.bl .bk.drag{transform:scale(1.015)}
@@ -1622,7 +1626,7 @@ function wNote(w){
    +'<form class="nform" data-nform><textarea name="t" placeholder="Une idée, un nom, un chiffre à ne pas perdre…" aria-label="Note">'+esc(noteDraft.t)+'</textarea><div class="nfr"><label class="chk"><input type="checkbox" name="b"'+(noteDraft.b?' checked':'')+'> Ajouter au Cortex</label><button class="btn">Enregistrer la note</button></div></form></div>';
 }
 function noteCard(n,nobrain){
-  return'<div class="nc" data-nid="'+n.id+'">'+(n.html?'<div class="nct rtc" data-nedit>'+rtClean(n.html)+'</div>':'<div class="nct" data-nedit>'+esc(n.text)+'</div>')+'<div class="ncf"><span>'+noteDate(n.ts)+'</span><div>'
+  return'<div class="nc" data-nid="'+n.id+'" data-bk="n-'+n.id+'">'+(n.html?'<div class="nct rtc" data-nedit>'+rtClean(n.html)+'</div>':'<div class="nct" data-nedit>'+esc(n.text)+'</div>')+'<div class="ncf"><span>'+noteDate(n.ts)+'</span><div>'
    +(nobrain?'':'<button class="chip'+(n.brain?' on':'')+'" data-nbrain>'+ic('brain')+'Cortex</button>')
    +'<button class="lnk" data-nedit title="Modifier">'+ic('sliders')+'</button><button class="lnk" data-ndel title="Supprimer">'+ic('x')+'</button></div></div></div>';
 }
@@ -2388,13 +2392,15 @@ function setEdit(on){if(editing===on)return;editing=on;document.body.classList.t
 const fab=document.createElement('button');fab.id='fab';fab.className='fab';fab.setAttribute('aria-label','Widgets : toucher pour ajouter, maintenir pour modifier');fab.innerHTML=ic('plus')+'<span>Ajouter</span>';
 const fabm=document.createElement('div');fabm.id='fabm';fabm.className='fabm';fabm.innerHTML='<button data-m="add">'+ic('plus')+'Ajouter un widget</button><button data-m="del">'+ic('x')+'Retirer des widgets</button>';
 const edh=document.createElement('div');edh.id='edh';edh.className='edh';edh.textContent='Touche le fond pour terminer';
-document.body.append(fab,fabm,edh);
+const fabb=document.createElement('button');fabb.id='fabb';fabb.className='fab fabb';fabb.setAttribute('aria-label','Organiser les blocs : déplacer et redimensionner');fabb.innerHTML=ic('sliders')+'<span>Terminé</span>';
+document.body.append(fab,fabm,edh,fabb);
 function fabMenu(on){fabm.classList.toggle('on',!!on)}
 let fabT=null,fabLong=false;
 fab.addEventListener('pointerdown',e=>{if(e.button>0)return;fabLong=false;clearTimeout(fabT);fabT=setTimeout(()=>{fabLong=true;fabMenu(false);setEdit(true);try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}},480)});
 ['pointerup','pointerleave','pointercancel'].forEach(t=>fab.addEventListener(t,()=>clearTimeout(fabT)));
 fab.addEventListener('contextmenu',e=>e.preventDefault());
 fab.addEventListener('click',()=>{if(fabLong){fabLong=false;return}if(editing){library();return}fabMenu(!fabm.classList.contains('on'))});
+fabb.addEventListener('click',()=>{if(typeof bSetEdit==='function')bSetEdit(!bedit)});
 fabm.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;fabMenu(false);if(b.dataset.m==='add')library();else setEdit(true)});
 document.addEventListener('click',e=>{
   const t=e.target;if(!fabm.classList.contains('on')&&!editing)return;
@@ -2975,7 +2981,7 @@ function drawRideau(x,t,dt){
 }
 
 function go(v){
-  clearTimeout(viewLocked.t);document.body.classList.toggle('on-dash',v==='dashboard');if(typeof fabMenu==='function')fabMenu(false);
+  clearTimeout(viewLocked.t);document.body.classList.toggle('on-dash',v==='dashboard');document.body.classList.toggle('on-blk',BV.includes(v)&&innerWidth>760);if(typeof fabMenu==='function')fabMenu(false);
   if(v==='tasks')v='dashboard';
   if(v!=='brain'){document.body.classList.remove('bn-full','bn-deep','bn-peek');bnG&&bnG.stop();bnG=null}
   if(editing&&v!=='dashboard')setEdit(false);
@@ -3880,7 +3886,7 @@ function greeting(){const h=new Date().getHours();return(h>=18||h<4?'Bonsoir':'B
 /* ---------- blocs déplaçables des autres onglets (même principe que l’accueil) ---------- */
 const vkey=()=>view==='finance'?'finance:'+finTab:view;
 const BV=['notes','calendar','sport','goals','habits','projects','finance','settings'];
-const BWRAP=['cols','gg','hst','hbg','pgm'],BG=16,BRH=24;
+const BWRAP=['cols','gg','hst','hbg','pgm','ncs'],BG=16,BRH=24;
 let bLast=0,bDirty=false,bGeo={cw:80},bCur=null;
 const bbar=document.createElement('div');bbar.id='bbar';bbar.className='bbar';
 bbar.innerHTML='<span>Glisse un bloc, tire le coin pour le redimensionner</span><button data-b="reset">Réinitialiser</button><button data-b="done" class="on">Terminé</button>';
@@ -3890,7 +3896,7 @@ function bBlocks(root){
   [...root.children].forEach(c=>{
     if(c.classList.contains('vh')||c.classList.contains('brz'))return;
     const w=BWRAP.some(k=>c.classList.contains(k));
-    const add=(el,wr)=>{out.push({el,wr,key:(i++)+':'+(el.classList[0]||el.tagName.toLowerCase())})};
+    const add=(el,wr)=>{out.push({el,wr,key:el.dataset.bk?('k:'+el.dataset.bk):(i++)+':'+(el.classList[0]||el.tagName.toLowerCase())})};
     if(w){[...c.children].forEach(d=>add(d,true))}else add(c,false);
   });
   return out;
@@ -3932,17 +3938,21 @@ function bApply(){
   const cw=bMeasureW(root),off=bOff(root),blocks=bBlocks(root);
   root.classList.add('bl');root.style.setProperty('--boff',off+'px');
   const items=[];
-  blocks.forEach(b=>{b.el.classList.add('bk');
-    let p=L[b.key];
-    if(!p){const bottom=Object.values(L).reduce((a,q)=>Math.max(a,q.y+q.h),0);
-      p=L[b.key]={x:0,y:bottom,w:b.wr?4:12,h:2};
-      b.el.style.width=(p.w*cw+(p.w-1)*BG)+'px';b.el.style.height='auto';b.el.style.overflow='visible';
-      p.h=clamp(Math.ceil((b.el.scrollHeight+BG)/(BRH+BG)),2,80);b.el.style.overflow='';}
-    p.id=b.key;items.push(p)});
+  blocks.forEach(b=>{b.el.classList.add('bk');const p=L[b.key];if(p){p.id=b.key;items.push(p)}});
+  /* blocs sans position (nouvelle note, nouvelle carte) : premier emplacement libre, à partir de la zone des notes pour les notes */
+  const hit=(x,y,w,h)=>items.some(q=>!(x+w<=q.x||q.x+q.w<=x||y+h<=q.y||q.y+q.h<=y));
+  blocks.forEach(b=>{if(L[b.key])return;
+    const isN=b.key.indexOf('k:n-')===0,bottom=items.reduce((a,q)=>Math.max(a,q.y+q.h),0),w=b.wr?4:12;
+    b.el.style.width=(w*cw+(w-1)*BG)+'px';b.el.style.height='auto';b.el.style.overflow='visible';
+    const h=clamp(Math.ceil((b.el.scrollHeight+BG)/(BRH+BG)),2,80);b.el.style.overflow='';
+    let x=0,y=bottom;
+    if(isN){const ny=items.filter(q=>q.id.indexOf('k:n-')===0).reduce((a,q)=>Math.min(a,q.y),1e9);y=ny<1e9?ny:bottom;
+      search:for(;y<bottom+400;y++)for(x=0;x+w<=12;x+=w)if(!hit(x,y,w,h))break search}
+    const p=L[b.key]={x,y,w,h};p.id=b.key;items.push(p)});
   resolve(items);
   blocks.forEach(b=>bPlace(b.el,L[b.key],off));
   /* B1 : un bloc ne doit jamais être plus petit que son contenu */
-  let grew=false;blocks.forEach(b=>{const p=L[b.key],need=clamp(Math.ceil((b.el.scrollHeight+BG)/(BRH+BG)),2,80);if(need>p.h){p.h=need;grew=true}});
+  let grew=false;blocks.forEach(b=>{const p=L[b.key],need=clamp(Math.ceil((b.el.scrollHeight+BG)/(BRH+BG)),2,80);if(!p.u&&need>p.h){p.h=need;grew=true}});
   if(grew){resolve(items);blocks.forEach(b=>bPlace(b.el,L[b.key],off))}
   const mb=items.reduce((a,p)=>Math.max(a,p.y+p.h),0);
   root.style.height=(off+mb*(BRH+BG)+(bedit?60:20))+'px';
@@ -3992,14 +4002,14 @@ function bSetEdit(on){
       root.style.height=(off+work.reduce((a,w)=>Math.max(a,w.y+w.h),0)*rowc+60)+'px';cur=work};
     const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);
       el.classList.remove('drag','rsz');bLast=performance.now();
-      if(cur){cur.forEach(c=>{const q=L[c.id];if(q){q.x=c.x;q.y=c.y;q.w=c.w;q.h=c.h}});bDirty=true;save()}
+      if(cur){cur.forEach(c=>{const q=L[c.id];if(q){q.x=c.x;q.y=c.y;q.w=c.w;q.h=c.h}});if(isRz&&L[b.key])L[b.key].u=1;bDirty=true;save()}
       bApply()};
     el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
   });
   bbar.addEventListener('click',e=>{const k=e.target.closest('[data-b]');if(!k)return;
     if(k.dataset.b==='done')bSetEdit(false);
     else{delete S.vl[vkey()];bDirty=false;$('#view').dataset.bnew='1';save();bApply()}});
-  document.addEventListener('click',e=>{if(bedit&&performance.now()-bLast>500&&!e.target.closest('.bk,.vh,#bbar,.ov,#nav,#top,#rad'))bSetEdit(false)});
+  document.addEventListener('click',e=>{if(bedit&&performance.now()-bLast>500&&!e.target.closest('.bk,.vh,#bbar,#fabb,.ov,#nav,#top,#rad'))bSetEdit(false)});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&bedit&&!document.querySelector('.ov'))bSetEdit(false)});
   new MutationObserver(()=>bApply()).observe(root,{childList:true});
   let rt=null;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(bApply,120)});

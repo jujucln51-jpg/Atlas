@@ -1,7 +1,7 @@
 """Tests de non-régression d'ATLAS (Playwright + Chrome). Lancer :  python3 tests/test_atlas.py
 Prérequis : python3 -m pip install playwright ; Chrome installé (chemin CHROME ci-dessous).
 Chaque ligne affichée finit par OK ou ÉCHEC ; le script se termine par le nombre d'échecs."""
-import os, sys, re, http.server, threading, functools
+import os, sys, re, json, http.server, threading, functools
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mock_supabase
@@ -79,6 +79,25 @@ with sync_playwright() as p:
     r = pg.evaluate("(()=>{const l=document.querySelector('.wnl');return l?[l.querySelectorAll('.nr').length,l.clientHeight]:null})()")
     check('widget Notes récentes : plus de 4 notes affichées quand il est grand', r is not None and r[0] > 4 and r[1] > 150, r)
     pg.evaluate("S.layout=S.layout.filter(w=>w.id!=='wnT')")
+    # 3c. Notes : chaque note est un bloc libre (déplaçable, redimensionnable), comme un widget de l'accueil
+    pg.evaluate("S.notes=[];S.vl={};for(let i=0;i<7;i++)addNote('Note '+i+' '+'mot '.repeat(40));go('notes')"); pg.wait_for_timeout(300)
+    pg.click('#fabb'); pg.wait_for_timeout(400)
+    check('bouton « Organiser » visible dans l’onglet Notes et active le mode blocs', pg.evaluate("bedit&&getComputedStyle(document.getElementById('fabb')).display!=='none'"))
+    r = pg.evaluate("(()=>{const n=[...document.querySelectorAll('#view .bk.nc')];const r=n.map(e=>e.getBoundingClientRect());let ov=0;for(let i=0;i<r.length;i++)for(let j=i+1;j<r.length;j++){const a=r[i],c=r[j];if(a.left<c.right-1&&c.left<a.right-1&&a.top<c.bottom-1&&c.top<a.bottom-1)ov++}return [n.length,ov,new Set(r.map(x=>Math.round(x.left))).size]})()")
+    check('notes : 7 cartes = 7 blocs indépendants, sans chevauchement, sur 3 colonnes', r[0] == 7 and r[1] == 0 and r[2] == 3, r)
+    before = pg.evaluate("JSON.stringify(Object.fromEntries(Object.entries(S.vl.notes).filter(([k])=>k.startsWith('k:n-')).map(([k,v])=>[k,[v.x,v.y,v.w,v.h]])))")
+    k0 = pg.evaluate("Object.keys(S.vl.notes).find(k=>k.startsWith('k:n-'))")
+    pg.evaluate("(k)=>{const p=S.vl.notes[k];p.h=2;p.u=1;bDirty=true;bApply()}", k0); pg.wait_for_timeout(400)
+    r = pg.evaluate("(k)=>{const e=[...document.querySelectorAll('#view .bk.nc')].find(x=>'k:n-'+x.dataset.bk.slice(2)===k);return [e.clientHeight,e.scrollHeight]}", k0)
+    check('notes : une carte peut être rétrécie en dessous de son contenu (elle défile)', r[0] < r[1], r)
+    pg.click('#fabb'); pg.wait_for_timeout(300)
+    pg.evaluate("addNote('Nouvelle note');go('notes')"); pg.wait_for_timeout(400)
+    after = pg.evaluate("JSON.stringify(Object.fromEntries(Object.entries(S.vl.notes).filter(([k])=>k.startsWith('k:n-')).map(([k,v])=>[k,[v.x,v.y,v.w,v.h]])))")
+    b0, a0 = json.loads(before), json.loads(after)
+    b0[k0][3] = 2
+    check('notes : ajouter une note ne déplace pas les autres (clé par identifiant)', all(a0.get(k) == v for k, v in b0.items()) and len(a0) == len(b0) + 1, [before, after])
+    check('notes : aucune erreur JavaScript', not errs, errs)
+    pg.evaluate("S.vl={};S.notes=S.notes.slice(0,3);save();go('notes')")
     # 4. allures et cardio
     ok = pg.evaluate("""[paceErr('run','28 km/h')!=='',paceErr('run','330')!=='',paceErr('run','5:30')==='',paceErr('bike','28')==='',paceErr('bike','xyz')!=='',paceErr('swim','2:00')==='',paceErr('swim','200')!==''].every(Boolean)""")
     check('B4 : validation des allures', ok)
