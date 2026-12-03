@@ -1,12 +1,14 @@
 """Tests de non-régression d'ATLAS (Playwright + Chrome). Lancer :  python3 tests/test_atlas.py
 Prérequis : python3 -m pip install playwright ; Chrome installé (chemin CHROME ci-dessous).
 Chaque ligne affichée finit par OK ou ÉCHEC ; le script se termine par le nombre d'échecs."""
-import os, sys, http.server, threading, functools
+import os, sys, re, http.server, threading, functools
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mock_supabase
 from playwright.sync_api import sync_playwright
 CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
+# pas de proxy du système ; le faux Supabase répond sur supabase.localhost (résolu vers 127.0.0.1)
+ARGS = ['--no-sandbox', '--no-proxy-server', '--host-resolver-rules=MAP supabase.localhost 127.0.0.1', '--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,BlockInsecurePrivateNetworkRequests']
 fails = []
 def check(name, ok, detail=''):
     print(('OK     ' if ok else 'ÉCHEC ') + name + (' — ' + str(detail) if detail and not ok else '')); 
@@ -17,12 +19,19 @@ H = functools.partial(http.server.SimpleHTTPRequestHandler); H.func.log_message 
 web = http.server.ThreadingHTTPServer(('127.0.0.1', 8123), H); threading.Thread(target=web.serve_forever, daemon=True).start()
 mock_supabase.start()
 URL = 'http://127.0.0.1:8123/index.html'
+def npage(b, **kw):
+    # Ces tests branchent de faux serveurs (Supabase, Google) : on retire la CSP de la page pour eux.
+    # La vraie CSP est testée à part dans tests/test_securite.py.
+    pg = b.new_page(**kw)
+    def strip(route):
+        r = route.fetch(); body = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', '', r.text()); route.fulfill(response=r, body=body)
+    pg.route('**/index.html', strip); return pg
 def page(b, w=1400, h=900):
-    pg = b.new_page(viewport={'width': w, 'height': h}); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg = npage(b, viewport={'width': w, 'height': h}); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(URL); pg.wait_for_timeout(800); return pg, errs
 
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
+    b = p.chromium.launch(executable_path=CHROME, args=ARGS)
     pg, errs = page(b)
     # 1. toutes les vues s'ouvrent sans erreur JS
     for v in ['dashboard', 'notes', 'brain', 'goals', 'calendar', 'finance', 'sport', 'habits', 'projects', 'settings', 'subs']:
@@ -171,7 +180,7 @@ with sync_playwright() as p:
     # 9. barre de navigation (plan Gratuit) : pas de chevauchement, un cadenas par groupe
     r = pg.evaluate("""(()=>{const bs=[...document.querySelectorAll('#nav > *')].filter(e=>e.getBoundingClientRect().width);let ov=0;for(let i=0;i<bs.length;i++)for(let j=i+1;j<bs.length;j++){const a=bs[i].getBoundingClientRect(),c=bs[j].getBoundingClientRect();if(a.left<c.right-1&&c.left<a.right-1&&a.top<c.bottom-1&&c.top<a.bottom-1)ov++}return [ov,document.querySelectorAll('.lkst').length]})()""")
     check('navigation : sans chevauchement, 2 groupes verrouillés', r == [0, 2], r)
-    pm = b.new_page(viewport={'width': 390, 'height': 800}); pm.goto(URL); pm.wait_for_timeout(600); pm.evaluate("go('calendar')"); pm.wait_for_timeout(300)
+    pm = npage(b, viewport={'width': 390, 'height': 800}); pm.goto(URL); pm.wait_for_timeout(600); pm.evaluate("go('calendar')"); pm.wait_for_timeout(300)
     check('Calendrier sur téléphone : la grille du mois tient dans l’écran', pm.evaluate("(()=>{const g=document.querySelector('.cg');return g.scrollWidth<=g.clientWidth+1&&g.closest('.panel').getBoundingClientRect().right<=innerWidth})()"))
     pm.close()
     # 9 bis. zoom des widgets et barre façon Dock
@@ -198,12 +207,12 @@ with sync_playwright() as p:
         pg, e = page(b); pg.evaluate("SB_URL='http://supabase.localhost:8124';SB_KEY='k'"); return pg
     A, B = dev(), dev()
     A.evaluate("S.name='Phone';save();go('settings')"); A.wait_for_timeout(300)
-    A.fill('#sbf [name=e]', 'a@b.fr'); A.fill('#sbf [name=p]', 'secret1'); A.click('[data-m=up]'); A.wait_for_timeout(1200)
+    A.fill('#sbf [name=e]', 'a@b.fr'); A.fill('#sbf [name=p]', 'secret-1234567'); A.click('[data-m=up]'); A.wait_for_timeout(1200)
     check('sync : compte créé et données poussées', mock_supabase.DB.get('u-1', {}).get('data', {}).get('name') == 'Phone')
     B.evaluate("go('settings')"); B.wait_for_timeout(300)
     B.fill('#sbf [name=e]', 'a@b.fr'); B.fill('#sbf [name=p]', 'badpass'); B.click('[data-m=in]'); B.wait_for_timeout(800)
     check('sync : mauvais mot de passe refusé avec message', 'incorrect' in B.inner_text('#sbs'))
-    B.fill('#sbf [name=p]', 'secret1'); B.click('[data-m=in]'); B.wait_for_timeout(1000)
+    B.fill('#sbf [name=p]', 'secret-1234567'); B.click('[data-m=in]'); B.wait_for_timeout(1000)
     check('sync : choix des données proposé à la première connexion', 'existent déjà' in B.inner_text('.ov h3'))
     B.click('[data-a=acc]'); B.wait_for_timeout(600)
     check('sync : données du compte reprises', B.evaluate("S.name") == 'Phone')
@@ -214,7 +223,7 @@ with sync_playwright() as p:
     # 11. rester connecté : jetons rafraîchis, session conservée, base préservée
     C = dev()
     C.evaluate("S.name='Persist';save();go('settings')"); C.wait_for_timeout(300)
-    C.fill('#sbf [name=e]', 'keep@b.fr'); C.fill('#sbf [name=p]', 'secret1')
+    C.fill('#sbf [name=e]', 'keep@b.fr'); C.fill('#sbf [name=p]', 'secret-1234567')
     check('connexion : case « Rester connecté » cochée par défaut', C.is_checked('#sbk'))
     C.click('[data-m=up]'); C.wait_for_timeout(1200)
     check('session enregistrée de façon durable (localStorage)', C.evaluate("!!localStorage.getItem('atlas.sb')&&!sessionStorage.getItem('atlas.sb')"))
@@ -231,7 +240,7 @@ with sync_playwright() as p:
     check('jeton refusé définitivement : déconnexion avec message', C.evaluate("SB.sess===null&&!localStorage.getItem('atlas.sb')"))
     # connexion limitée à la fenêtre
     D = dev(); D.evaluate("go('settings')"); D.wait_for_timeout(300)
-    D.fill('#sbf [name=e]', 'keep@b.fr'); D.fill('#sbf [name=p]', 'secret1'); D.uncheck('#sbk'); D.click('[data-m=in]'); D.wait_for_timeout(1200)
+    D.fill('#sbf [name=e]', 'keep@b.fr'); D.fill('#sbf [name=p]', 'secret-1234567'); D.uncheck('#sbk'); D.click('[data-m=in]'); D.wait_for_timeout(1200)
     check('« Rester connecté » décochée : session limitée à la fenêtre (sessionStorage)', D.evaluate("!!sessionStorage.getItem('atlas.sb')&&!localStorage.getItem('atlas.sb')"), D.evaluate("SB.msg"))
     b.close()
 print('\n%d échec(s)' % len(fails)); sys.exit(1 if fails else 0)
