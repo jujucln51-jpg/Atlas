@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-uNq4P/czFiREMXb4uoomGDuFyUSo4e00mRtuhzMVi0k=' 'sha256-g7Ilait7HbAdqruN95S+UF+EeBhSjX718Iv/tdVAdoA=' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://apdcwunulakkylcyspgm.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-NEaABaGJJ/m/dk+q/kQCWdezMrielaUwdoL8+YpylhU=' 'sha256-g7Ilait7HbAdqruN95S+UF+EeBhSjX718Iv/tdVAdoA=' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://apdcwunulakkylcyspgm.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ATLAS — Personal Operating System</title>
@@ -696,7 +696,10 @@ body.bn-full.bn-deep:not(.bn-peek) #nav{opacity:0;pointer-events:none;transform:
 /* ---- blocs déplaçables (autres onglets) ---- */
 #view.bl{position:relative;transition:height .25s}
 #view.bl .cols,#view.bl .gg,#view.bl .hst,#view.bl .hbg,#view.bl .pgm,#view.bl .ncs{display:contents}
-#view.bl .bk.nc{padding:18px 20px}#view.bl .bk.nc .nct{flex:1;min-height:0;max-height:none}
+#view.bl .bk.nc{padding:14px 16px;min-height:0}
+.nc{min-height:200px}.nc>.rt{flex:1;min-height:0;border:0;background:none;border-radius:0}.nc .rte{padding:6px 2px;min-height:80px}
+.nc .rtb{display:none;margin-bottom:4px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}.nc:focus-within .rtb{display:flex}
+.nc .rtp{top:50px;left:0}
 .nform>.rt{flex:1}
 .fabb{display:none}.on-blk .fabb{display:flex}.bedit .fabb{height:56px;padding:0 24px;background:linear-gradient(145deg,var(--vio),color-mix(in srgb,var(--vio) 72%,#000));color:#fff;border-color:transparent;box-shadow:0 16px 40px color-mix(in srgb,var(--vio) 45%,transparent)}.bedit .fabb .i{width:21px;height:21px}.bedit .fabb span{max-width:100px;opacity:1;margin-left:9px}
 @media(max-width:760px){.fabb{display:none!important}}
@@ -1625,30 +1628,38 @@ function wNote(w){
   return'<div class="nw"><div class="nwl"><h3>'+esc(w.opts.title||'Note rapide')+'</h3><p>Ce que tu écris ici arrive dans l’onglet Notes, prêt à être rattaché au Cortex.</p><button class="lnk" data-go="notes">Ouvrir les notes ('+S.notes.length+')</button></div>'
    +'<form class="nform" data-nform><textarea name="t" placeholder="Une idée, un nom, un chiffre à ne pas perdre…" aria-label="Note">'+esc(noteDraft.t)+'</textarea><div class="nfr"><label class="chk"><input type="checkbox" name="b"'+(noteDraft.b?' checked':'')+'> Ajouter au Cortex</label><button class="btn">Enregistrer la note</button></div></form></div>';
 }
-function noteCard(n,nobrain){
-  return'<div class="nc" data-nid="'+n.id+'" data-bk="n-'+n.id+'">'+(n.html?'<div class="nct rtc" data-nedit>'+rtClean(n.html)+'</div>':'<div class="nct" data-nedit>'+esc(n.text)+'</div>')+'<div class="ncf"><span>'+noteDate(n.ts)+'</span><div>'
-   +(nobrain?'':'<button class="chip'+(n.brain?' on':'')+'" data-nbrain>'+ic('brain')+'Cortex</button>')
-   +'<button class="lnk" data-nedit title="Modifier">'+ic('sliders')+'</button><button class="lnk" data-ndel title="Supprimer">'+ic('x')+'</button></div></div></div>';
+/* Une note = un widget à part entière : éditeur riche directement dans la carte, enregistrement automatique. */
+function noteCard(n){
+  return'<div class="nc" data-nid="'+n.id+'" data-bk="n-'+n.id+'">'+rtBox(n.html||rtFromText(n.text),'Écris ta note…')
+   +'<div class="ncf"><span>'+noteDate(n.ts)+'</span><div><button class="chip'+(n.brain?' on':'')+'" data-nbrain>'+ic('brain')+'Cortex</button>'
+   +'<button class="lnk" data-ndel title="Supprimer la note" aria-label="Supprimer la note">'+ic('x')+'</button></div></div></div>';
 }
 function noteClick(e,redraw){
   const c=e.target.closest('[data-nid]');if(!c)return;const n=S.notes.find(x=>x.id===c.dataset.nid);if(!n)return;
-  const cb=n.html&&e.target.closest('.rtc ul.cl>li');
-  if(cb&&e.clientX-cb.getBoundingClientRect().left<28){const i=[...c.querySelectorAll('.rtc ul.cl>li')].indexOf(cb);n.html=rtToggleAt(n.html,i);n.text=rtText(n.html);save();redraw();return}
   if(e.target.closest('[data-nbrain]')){n.brain=!n.brain;save();redraw()}
-  else if(e.target.closest('[data-ndel]')){S.notes=S.notes.filter(x=>x!==n);save();redraw()}
-  else if(e.target.closest('[data-nedit]'))modal('Modifier la note',[{k:'t',label:'Note',type:'rich',value:n.html||rtFromText(n.text),req:1},{k:'b',label:'Dans le Cortex',type:'select',value:n.brain?'1':'0',options:[['0','Non'],['1','Oui']]}],r=>{if(r.t.text){n.text=r.t.text;n.html=r.t.html;n.brain=r.b==='1';save()}redraw()});
+  else if(e.target.closest('[data-ndel]')){const t=(n.text||'').trim();const del=()=>{S.notes=S.notes.filter(x=>x!==n);save();redraw()};if(t)askDel('Supprimer cette note ?',del);else del()}
 }
-let noteFilter='all';
+let noteFilter='all',noteKeep=null;
+function noteNew(el){
+  const n={id:uid(),text:'',html:'',ts:Date.now(),brain:noteFilter==='brain'};noteKeep=n.id;S.notes.unshift(n);save();viewNotes(el);
+  const ed=el.querySelector('[data-nid="'+n.id+'"] .rte');if(ed){ed.scrollIntoView({block:'nearest'});rtFocusEnd(ed)}
+}
 function viewNotes(el){
+  S.notes=S.notes.filter(n=>n.text&&n.text.trim()||n.html||n.id===noteKeep);
   const list=noteFilter==='brain'?S.notes.filter(n=>n.brain):S.notes,nb=S.notes.filter(n=>n.brain).length;
-  el.innerHTML='<div class="vh"><div><h2>Notes</h2><p>Tout ce que tu notes, au même endroit.</p></div></div>'
-   +'<form class="panel nform" id="nfv">'+rtBox('','Écris une note…')+'<div class="nfr"><label class="chk"><input type="checkbox" name="b"> Ajouter au Cortex</label><button class="btn">Ajouter</button></div></form>'
-   +'<div class="seg" style="margin:22px 0 16px"><button class="btn '+(noteFilter==='all'?'':'ghost')+'" data-f="all">Toutes · '+S.notes.length+'</button><button class="btn '+(noteFilter==='brain'?'':'ghost')+'" data-f="brain">Cortex · '+nb+'</button></div>'
-   +'<div class="ncs">'+(list.length?list.map(n=>noteCard(n)).join(''):'<p class="empty">'+(noteFilter==='brain'?'Aucune note envoyée au Cortex.':'Aucune note pour l’instant.')+'</p>')+'</div>';
-  const f=$('#nfv'),sub=()=>{const v=rtGet(f.querySelector('.rte'));if(addNote(v.text,f.b.checked,v.html))viewNotes(el)};
-  f.onsubmit=e=>{e.preventDefault();sub()};rtWire(f.querySelector('.rt'),sub);
+  el.innerHTML='<div class="vh"><div><h2>Notes</h2><p>'+(list.length?'Chaque note est un widget : déplace-la et redimensionne-la avec « Organiser ».':(noteFilter==='brain'?'Aucune note envoyée au Cortex.':'Aucune note pour l’instant : touche « Nouvelle note ».'))+'</p></div>'
+   +'<div class="seg"><button class="btn '+(noteFilter==='all'?'':'ghost')+'" data-f="all">Toutes · '+S.notes.length+'</button><button class="btn '+(noteFilter==='brain'?'':'ghost')+'" data-f="brain">Cortex · '+nb+'</button><button class="btn" id="nnew">'+ic('plus')+'Nouvelle note</button></div></div>'
+   +'<div class="ncs">'+list.map(n=>noteCard(n)).join('')+'</div>';
+  el.querySelector('#nnew').onclick=()=>noteNew(el);
   el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{noteFilter=b.dataset.f;viewNotes(el)});
-  el.querySelector('.ncs').onclick=e=>noteClick(e,()=>viewNotes(el));
+  const cs=el.querySelector('.ncs');cs.onclick=e=>noteClick(e,()=>viewNotes(el));
+  cs.querySelectorAll('.nc').forEach(card=>{
+    const n=S.notes.find(x=>x.id===card.dataset.nid),ed=card.querySelector('.rte');if(!n||!ed)return;
+    rtWire(card.querySelector('.rt'));
+    let t=null;const sv=()=>{clearTimeout(t);const v=rtGet(ed);if(v.html!==(n.html||'')||v.text!==(n.text||'')){n.html=v.html;n.text=v.text;save()}};
+    ['input','click','keyup'].forEach(ev=>ed.addEventListener(ev,()=>{clearTimeout(t);t=setTimeout(sv,350)}));
+    ed.addEventListener('blur',()=>{sv();if(noteKeep===n.id)noteKeep=null;if(!n.text.trim()&&!n.html){S.notes=S.notes.filter(x=>x!==n);save();if(view==='notes'&&el.isConnected&&!bedit)viewNotes(el)}});
+  });
 }
 
 /* ---------- Finances et patrimoine ---------- */
@@ -2218,7 +2229,7 @@ function wFinance(w){
    +(inc>0?'<p class="empty" style="margin:0 0 4px">Reste ce mois-ci</p><div class="big" style="font-size:19px;color:'+(rest<0?'#ff7a8c':'inherit')+'">'+eur(rest)+'</div>':'<p class="empty">Définis ton budget pour suivre le mois.</p>')+'</div>';
 }
 function wNotes(w){
-  const L=S.notes.slice(0,40);
+  const L=S.notes.filter(n=>n.text&&n.text.trim()).slice(0,40);
   return head('note',w.opts.title||'Notes récentes','<button class="lnk" data-go="notes">Voir tout '+ic('arrow')+'</button>')
    +'<div class="wgo wl wnl" data-go="notes">'+(L.length?L.map(n=>'<div class="r nr"><span>'+esc(n.text.slice(0,90))+'</span><small>'+noteDate(n.ts)+'</small></div>').join(''):'<p class="empty">Aucune note. Écris-en une depuis la note rapide.</p>')+'</div>';
 }

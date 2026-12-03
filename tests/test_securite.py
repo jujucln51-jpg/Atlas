@@ -54,7 +54,7 @@ with sync_playwright() as p:
     check('XSS : aucune exécution après rendu de toutes les vues avec des données hostiles', bad['x'] == 0 and bad['img'] == 0 and bad['svg'] == 0 and bad['sc'] == 0 and bad['on'] == 0, bad)
     # fenêtres de modification des éléments (formulaires pré-remplis avec les données hostiles)
     pg.evaluate("go('notes')"); pg.wait_for_timeout(200)
-    for sel in ['.nc [data-nedit]']:
+    for sel in ['.nc .rte']:
         try: pg.click(sel); pg.wait_for_timeout(250); pg.evaluate("document.querySelector('.ov')&&document.querySelector('.ov').remove()")
         except Exception as e: errs.append(str(e))
     pg.evaluate("go('calendar');eventForm&&eventForm(S.events[0])"); pg.wait_for_timeout(250)
